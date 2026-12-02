@@ -1,0 +1,26 @@
+# Default configuration for Calibrated Under Regime Shift (MVP + Evaluation)
+seed: 42
+
+data:
+  sample_rate_hz: 1.0          # 1 snapshot per second for MVP
+  horizon_steps: 1               # h = 1 second ahead
+  n_levels: 5                    # Top 5 bid/ask order book levels
+  deadband_spread_mult: 0.25     # ±θ derived from training-period median spread
+
+conformal:
+  target_alpha: 0.10             # 90% long-run coverage (1 - alpha)
+  aci_gamma: 0.05                # ACI learning rate γ
+  min_calib_size: 100            # Abstain until calibration window refills
+  weight_clip_max: 5.0           # Clip density-ratio weights in weighted conformal
+
+monitors:
+  ks_window: 120                 # Rolling window size (seconds)
+  ks_alpha: 0.01                 # Block-permutation calibrated significance level
+  block_size: 10                 # Block length for block-permutation null
+  n_permutations: 200
+  cusum_k: 0.25                  # CUSUM allowance (drift reference)
+  cusum_h: 5.0                   # CUSUM decision threshold (tuned for target ARL0)
+
+model:
+  refit_window: 600              # Recent matured-label window for refitting
+  recal_window: 200              # Disjoint later window for recalibration

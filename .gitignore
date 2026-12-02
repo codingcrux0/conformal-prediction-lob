@@ -1,0 +1,25 @@
+# Python virtual environment (each teammate creates their own locally)
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Large raw/processed market datasets (keep sample files only if small)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Secrets and local environment variables
+.env
+.env.*
+
+# macOS and editor files
+.DS_Store
+.vscode/
+.idea/
+
+# Output plots / artifacts from local runs
+outputs/
+*.log
