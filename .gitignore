@@ -1,25 +1,17 @@
-# Python virtual environment (each teammate creates their own locally)
-venv/
+# Python
 .venv/
 __pycache__/
-*.py[cod]
-*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
 
-# Large raw/processed market datasets (keep sample files only if small)
-data/raw/*
-data/processed/*
-!data/raw/.gitkeep
-!data/processed/.gitkeep
+# Data: recorded order books are large and stay on each laptop / shared drive
+data/*
+!data/README.md
 
-# Secrets and local environment variables
+# Run outputs (regenerate with the scripts); curated figures go in reports/
+results/
+
+# Secrets and OS clutter
 .env
-.env.*
-
-# macOS and editor files
 .DS_Store
-.vscode/
-.idea/
-
-# Output plots / artifacts from local runs
-outputs/
-*.log

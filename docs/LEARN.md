@@ -1,0 +1,166 @@
+# Learn the project: a beginner's guide
+
+Read this top to bottom once. Every idea is explained in plain words, then linked to the
+file that implements it. You should be able to explain each section to a judge.
+
+---
+
+## 1. The problem in one paragraph
+
+An **order book** is the list of everyone waiting to buy (bids) and sell (asks) a
+coin or stock, with prices and sizes. From it we predict whether the **mid price**
+(halfway between the best bid and best ask) goes **down, stays flat, or goes up** in the
+next second. Markets change their behaviour suddenly (news, crashes, thin books). A
+model trained last hour can silently break. Our system **notices when it breaks,
+tells you how sure it is, and only retrains when retraining actually helps.**
+
+## 2. Words you must know
+
+| Word | Meaning |
+|---|---|
+| tick | the smallest price step (BTCUSDT: $0.01). We measure spreads and moves in ticks. |
+| spread | best ask minus best bid. |
+| horizon h | how far ahead we predict: 10 snapshots x 100 ms = 1 second. |
+| dead-band theta | a move smaller than theta counts as "flat". |
+| feature | a number computed from the book, given to the model (e.g. imbalance). |
+| label | the true answer (down / flat / up), known only h steps later. |
+| covariate shift | the *inputs* change (book gets thinner) but the rule "inputs -> price" stays. Often harmless. |
+| concept shift | the *rule itself* changes (imbalance now predicts the opposite). Harmful. |
+| coverage | how often our prediction set contains the true answer. Target: 90%. |
+| abstain | we say "not sure" instead of a single forecast. |
+
+## 3. The pipeline, step by step
+
+```
+order book snapshots
+   -> features            (src/lobcp/features.py, online.py)
+   -> LightGBM model      (src/lobcp/models.py)          probabilities of down/flat/up
+   -> conformal set       (src/lobcp/conformal.py)       e.g. {up} or {flat, up}
+   -> forecast or abstain (singleton set = forecast, otherwise abstain)
+
+matured labels (h steps later)  (MaturityGate in src/lobcp/stream.py)
+   -> ACI update, performance monitor (CUSUM)
+features
+   -> feature monitors (KS, domain classifier)            (src/lobcp/monitors.py)
+alarms
+   -> reaction router: reweight, recalibrate or refit      (src/lobcp/stream.py)
+```
+
+### 3.1 Features (`features.py`)
+* **OFI (order-flow imbalance)**, Cont, Kukanov & Stoikov 2014: compares two consecutive
+  snapshots. More buying interest at the bid adds, more selling at the ask subtracts. We
+  sum it over the last second and divide by the usual queue size, so a thinner book alone
+  does not change it. One OFI per level (1 to 5).
+* **Queue imbalance** `(bid size - ask size) / (bid size + ask size)` at level 1 and over
+  all levels: which side is heavier right now.
+* **Spread, depth, last move, volatility**: context about the market's state.
+* All features use **only the past** (a test tampers with future rows and checks the past
+  features do not change: `tests/test_features.py`).
+* `online.py` computes the same numbers one snapshot at a time in microseconds, for live
+  use (test: `tests/test_online.py`).
+
+### 3.2 Labels and leakage (`features.py`, `experiment.py`)
+* Label = class of the mid-price move from t to t + h, with dead-band theta.
+* Theta is fixed from the training window: half the median spread (synthetic data), or
+  the size that splits training moves into three equal groups (real BTC, whose spread is
+  almost always 1 tick).
+* **Purged split with embargo**: between training and calibration we skip `embargo >= h`
+  rows. The last training label looks h rows ahead; skipping keeps that future out of
+  the calibration data.
+
+### 3.3 The model (`models.py`)
+* **LightGBM** (gradient-boosted decision trees) gives probabilities for down/flat/up.
+* Baselines: **majority class** (always the most common answer), **persistence** (the next
+  move repeats the last one), **logistic regression**. LightGBM must beat these to matter.
+
+### 3.4 Conformal prediction (`conformal.py`), the core idea
+A model's "70% sure" is often not really 70%. Conformal prediction fixes that without
+trusting the model:
+1. On a **calibration** window the model never trained on, compute a "surprise" score per
+   row: `1 - probability the model gave to what actually happened`.
+2. Take the 90th percentile of those scores (with a small correction), call it `q_hat`.
+3. For a new row, include every class whose surprise would be `<= q_hat`.
+Result: the set contains the truth about 90% of the time, **if the future looks like the
+calibration data**. A set with one class = confident forecast; two or three = abstain.
+
+When the future does *not* look like the past, we use two tools:
+* **ACI (adaptive conformal inference)**, Gibbs & Candes 2021: after each matured label,
+  `alpha_t <- alpha_t + gamma * (0.10 - miss)`. Missed? alpha shrinks -> bigger sets.
+  Long-run coverage returns to 90% even under shift (test: `test_aci_restores...`).
+* **Weighted conformal**, Tibshirani et al. 2019: if only the inputs shifted, give
+  calibration rows that look like "now" more weight. The weight is a **density ratio**,
+  estimated by a classifier that tries to tell "calibration" rows from "recent" rows.
+  If too few calibration rows look like now (effective sample size < 100), we abstain
+  and refill the calibration set with fresh data.
+
+### 3.5 Monitors (`monitors.py`)
+* **KS test**: for each feature, the largest gap between two cumulative distributions
+  (reference vs. last 30 s). Alarm if the biggest gap is unusually large.
+* **Domain-classifier AUC**: can a classifier tell the last 30 s from the reference?
+  0.5 = no; near 1 = clearly different. Catches changes in combinations of features.
+* **CUSUM** on conformal surprise scores: adds up how much worse than normal each matured
+  prediction was; alarm when the running total crosses a threshold. Watches *harm*, not
+  inputs.
+* **Page-Hinkley** on 0/1 errors: a classic baseline detector.
+
+**Why thresholds are the hard part.** Order book data are *autocorrelated* (each second
+looks like the previous one). Textbook tests assume independent rows, and on a perfectly
+calm market our measurement shows the textbook KS test alarming on **97% of checks** (34 false alarms per hour; ours: 4)
+(`scripts/check_calibration.py`). So every threshold here is learned from our own
+reference data:
+* KS / AUC: compare whole 30-second windows from one half of the reference period with
+  the other half, many times, and take a high percentile (a permutation null that keeps
+  the autocorrelation).
+* CUSUM / Page-Hinkley: replay the out-of-sample error history (bootstrap in blocks, so
+  autocorrelation survives) and pick the threshold whose *average run length to a false
+  alarm* (ARL0) reaches the target. The history comes from **time-blocked
+  cross-validation** over the training window, so it covers ~13 minutes, not 3.
+
+### 3.6 Reactions (`stream.py`), our main idea
+| Alarm | What we do | Why |
+|---|---|---|
+| feature alarm only | keep the model, **reweight** the calibration set | inputs moved; the rule may still hold, retraining would waste data |
+| performance alarm (CUSUM) | **refit** on the newest matured window, calibrate on a later disjoint window | the rule broke |
+| refit does not beat old model | keep the old model (**champion vs challenger**), retry if alarms continue | a refit on little data can be worse |
+| no alarm | ACI keeps adapting | cheap and always on |
+
+Every policy uses the **same refit routine**, so comparisons are fair.
+
+## 4. How we know it works
+
+* `scripts/run_benchmark.py`: 4 synthetic scenarios x 20 seeds x 6 policies. The synthetic
+  generator (`data/synthetic.py`) injects a covariate shift and/or a concept shift at
+  known times, so we can measure detection delay and miss rate.
+* Metrics (`metrics.py`): accuracy, coverage, set size, abstention, non-abstained accuracy,
+  detection delay, detected (miss rate = 1 - detected), false alarms per hour, refits,
+  unnecessary refits.
+* 95% **bootstrap confidence intervals** over seeds (`report.py`).
+* `scripts/run_real.py`: the same policies on recorded Binance books around CPI, FOMC,
+  NFP and screened volatility shocks.
+
+## 5. Run it yourself
+
+```bash
+python -m venv .venv && source .venv/bin/activate      # once
+pip install -e ".[dev,collect]"                          # once
+pytest                                                   # all tests, ~10 s
+python scripts/run_mvp.py                                # 1-minute demo + figure
+python scripts/check_calibration.py --seeds 6            # false-alarm check
+python scripts/run_benchmark.py --seeds 20 --jobs 8      # full benchmark (~8 min)
+python scripts/make_figures.py                           # report figures
+python scripts/bench_latency.py                          # hot-path latency
+```
+
+## 6. Questions a judge may ask (and short answers)
+
+* **Why not just retrain every time KS fires?** Most KS alarms are harmless; in our
+  benchmark about 3 in 4 are never followed by a performance alarm, and KS often misses
+  the harmful shift entirely (it only sees inputs).
+* **Is 90% coverage guaranteed?** On average over time, yes (ACI's long-run guarantee). Not
+  within every short regime. We report coverage per phase so you can see it.
+* **Why so many abstentions?** One-second direction is hard to predict. We claim
+  calibrated uncertainty, not a money machine. When we do forecast (singleton sets), the
+  accuracy is much higher than overall accuracy.
+* **Could the results leak the future?** Labels pass through the maturity gate, splits are
+  purged with an embargo, refits only use matured labels (asserted in code), and tests
+  check all three.

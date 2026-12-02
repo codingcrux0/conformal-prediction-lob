@@ -1,0 +1,56 @@
+import numpy as np
+from scipy.stats import ks_2samp
+
+from lobcp.monitors import CUSUM, KSMonitor, PageHinkley, calibrate_arl0, max_ks
+
+
+def test_max_ks_matches_scipy():
+    rng = np.random.default_rng(0)
+    a, b = rng.normal(size=(500, 3)), rng.normal(0.3, 1, size=(200, 3))
+    stat, j = max_ks(np.sort(a, axis=0), b)
+    expected = [ks_2samp(a[:, k], b[:, k]).statistic for k in range(3)]
+    assert np.isclose(stat, max(expected)) and j == int(np.argmax(expected))
+
+
+def _ar1(n, d, phi, rng):
+    x = np.zeros((n, d))
+    for t in range(1, n):
+        x[t] = phi * x[t - 1] + rng.normal(size=d)
+    return x
+
+
+def test_ks_monitor_alarms_on_a_real_shift_not_on_the_same_process():
+    rng = np.random.default_rng(1)
+    ref = _ar1(4000, 3, 0.9, rng)
+    mon = KSMonitor(ref, window=200, alpha=0.01, n_perm=300, persist=1, rng=rng)
+    calm = _ar1(200, 3, 0.9, rng)
+    shifted = calm + np.array([8.0, 0.0, 0.0])  # ~3.5 stationary std devs
+    assert mon.check(calm)[0] < mon.threshold
+    stat, feat, alarm = mon.check(shifted)
+    assert alarm and feat == 0
+
+
+def test_cusum_detects_a_mean_shift_quickly():
+    rng = np.random.default_rng(2)
+    c = CUSUM(mean=0.0, std=1.0, k=0.5, threshold=8.0)
+    assert not any(c.update(x) for x in rng.normal(0, 1, 300))
+    t = next(i for i, x in enumerate(rng.normal(2, 1, 300)) if c.update(x))
+    assert t < 20
+
+
+def test_page_hinkley_detects_more_errors():
+    rng = np.random.default_rng(3)
+    ph = PageHinkley(delta=0.005, threshold=60.0)
+    assert not any(ph.update(x) for x in rng.random(2000) < 0.3)
+    assert any(ph.update(x) for x in rng.random(500) < 0.8)
+
+
+def test_arl_calibration_grows_with_threshold_and_hits_target():
+    rng = np.random.default_rng(4)
+    ref = rng.normal(size=5000)
+    grid = np.linspace(1, 10, 19)
+    H, arl = calibrate_arl0(CUSUM.vector_step(0.0, 1.0, 0.5), np.zeros(100), ref, 500, grid, 1, 100, rng)
+    assert np.all(np.diff(arl) >= -1e-9)
+    assert arl[np.searchsorted(grid, H)] >= 500
+    # Textbook value: k = 0.5, h = 4 gives ARL0 of about 336 for N(0, 1).
+    assert 250 < arl[np.searchsorted(grid, 4.0)] < 450

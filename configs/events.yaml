@@ -1,0 +1,31 @@
+# Real-tier evaluation rules. Fix these BEFORE looking at evaluation results and commit
+# them; changing them afterwards (to make results look better) invalidates the test.
+#
+# Times are UTC. Sources: bls.gov/schedule/2026 and federalreserve.gov FOMC calendar
+# (checked 2 Dec 2026; re-check a day before each release, dates can move).
+scheduled:
+  - {name: "NFP Nov 2026", time: "2026-12-04T13:30:00Z"}   # Employment Situation, 8:30 ET
+  - {name: "FOMC decision", time: "2026-12-09T19:00:00Z"}  # statement, 14:00 ET
+  - {name: "CPI Nov 2026", time: "2026-12-10T13:30:00Z"}   # Consumer Price Index, 8:30 ET
+
+# Unscheduled shocks: a minute whose 60-s realised volatility of the mid price is more
+# than `vol_ratio` times the median of the previous `lookback_h` hours. Shocks closer
+# than `min_separation_h` to each other or to a scheduled event are merged into it.
+shock_screen:
+  vol_ratio: 4.0
+  lookback_h: 6
+  min_separation_h: 2
+
+# Event window: train on the first `train_min`, calibrate on the next `cal_min`, then
+# replay from there through `post_min` after the event. Calm windows (for false alarms)
+# use the same layout with no event inside.
+window:
+  train_min: 60
+  cal_min: 20
+  pre_live_min: 20     # live minutes before the event (false alarms counted here)
+  post_min: 60
+  max_gap_share: 0.01  # skip windows with more than 1% of rows inside feed gaps
+
+symbol: btcusdt
+horizon_steps: 10      # 10 x 100 ms = 1 s
+theta_rule: balanced   # dead-band = training tercile of |move| (BTC spread is ~always 1 tick)
