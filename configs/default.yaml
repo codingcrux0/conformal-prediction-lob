@@ -18,8 +18,8 @@ monitors:
   ks_alpha: 0.01                 # Block-permutation calibrated significance level
   block_size: 10                 # Block length for block-permutation null
   n_permutations: 200
-  cusum_k: 0.25                  # CUSUM allowance (drift reference)
-  cusum_h: 5.0                   # CUSUM decision threshold (tuned for target ARL0)
+  cusum_k: 0.50                  # CUSUM allowance (drift reference)
+  cusum_h: 12.0                  # CUSUM decision threshold (tuned for target ARL0)
 
 model:
   refit_window: 600              # Recent matured-label window for refitting
