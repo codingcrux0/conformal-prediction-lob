@@ -11,12 +11,15 @@ from __future__ import annotations
 import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .experiment import prepare_synthetic
-from .metrics import quote_value_steps, rolling, summarize
-from .stream import POLICIES, StreamConfig, StreamResult, run_stream
+if TYPE_CHECKING:
+    from .stream import StreamResult
+
+# The simulation modules (scikit-learn, LightGBM, ...) are imported inside the functions that
+# need them, so `lobcp serve` starts instantly and only loads them when a run is requested.
 
 WEB_DIR = Path(__file__).parent / "web"
 DATA_DIR = WEB_DIR / "data"
@@ -98,6 +101,10 @@ def _clean(d: dict) -> dict:
 
 def build_payload(scenario: str, seed: int = 0, policies: tuple[str, ...] = POLICY_ORDER) -> dict:
     """Run ``policies`` on one synthetic scenario and package the results for the app."""
+    from .experiment import prepare_synthetic
+    from .metrics import quote_value_steps, rolling, summarize
+    from .stream import POLICIES, StreamConfig, run_stream
+
     cfg = StreamConfig()
     P = prepare_synthetic(scenario, seed, cfg)
     results = {
