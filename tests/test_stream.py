@@ -42,3 +42,31 @@ def test_shift_aware_refits_after_concept_shift_using_matured_labels(both):
         assert e["t"] - e["trigger"] >= FAST.refit_delay
     cov = r.sets[np.arange(r.start, r.end), both.y[r.start : r.end]].mean()
     assert abs(cov - 0.9) < 0.02
+
+
+@pytest.fixture(scope="module")
+def recurring():
+    return prepare_synthetic("recurring", seed=0, cfg=FAST)
+
+
+def test_regime_bank_switches_back_fast_when_a_regime_returns(recurring):
+    P = recurring
+    at = {name: s for s, name in P.shifts}
+    kw = dict(X=P.X, y=P.y, cfg=FAST, train=P.train, cal=P.cal, start=P.start)
+    bank = run_stream(policy=POLICIES["regime_bank"], **kw)
+    aware = run_stream(policy=POLICIES["shift_aware"], **kw)
+    switches = bank.switches()
+    assert len(switches) >= 2
+    # A stored model is back in use within 1,000 steps (100 s) of each return, no refit needed.
+    for name in ("return", "concept2"):
+        assert any(at[name] <= e["t"] < at[name] + 1000 for e in switches), name
+    window = slice(at["return"] + 1000, at["concept2"])
+    acc = lambda r: float(np.mean(r.pred[window] == P.y[window]))  # noqa: E731
+    assert acc(bank) > acc(aware) + 0.1
+
+
+def test_scenario_shift_labels_are_unique():
+    from lobcp.data.synthetic import make_scenario
+
+    labels = [n for _, n in make_scenario("recurring").shifts()]
+    assert labels == ["concept", "return", "concept2"]

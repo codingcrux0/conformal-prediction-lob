@@ -45,6 +45,8 @@ COVARIATE = Regime("covariate", depth_scale=0.35, spread_extra=1.5, impact=1.0)
 # Same thin book, but imbalance now predicts the opposite move.
 CONCEPT = Regime("concept", depth_scale=0.35, spread_extra=1.5, impact=-0.7)
 CONCEPT_FROM_CALM = Regime("concept", impact=-0.7)
+# The market goes back to normal: same parameters as CALM, but named so it counts as a shift.
+RETURN_TO_CALM = Regime("return")
 
 
 @dataclass(frozen=True)
@@ -56,18 +58,32 @@ class Scenario:
     segments: tuple[tuple[int, Regime], ...]
 
     def shifts(self) -> list[tuple[int, str]]:
-        """Ground truth: (step, regime name) for every change after the start."""
-        return [(s, r.name) for s, r in self.segments[1:]]
+        """Ground truth: (step, label) for every change after the start. A repeated regime
+        name gets a number (concept, concept2) so every shift has a unique label."""
+        seen: dict[str, int] = {}
+        out = []
+        for s, r in self.segments[1:]:
+            seen[r.name] = seen.get(r.name, 0) + 1
+            out.append((s, r.name if seen[r.name] == 1 else f"{r.name}{seen[r.name]}"))
+        return out
 
 
-def make_scenario(kind: str, n_steps: int = 26_000) -> Scenario:
-    """Named scenarios used in the benchmark. Train/calibrate on the first 8000 steps."""
+def make_scenario(kind: str, n_steps: int | None = None) -> Scenario:
+    """Named scenarios used in the benchmark. Train/calibrate on the first 8000 steps.
+    ``recurring``: the harmful regime comes, goes, and comes back (needs a longer stream)."""
     cov_at, con_at = 12_000, 18_000
+    n_steps = n_steps or (34_000 if kind == "recurring" else 26_000)
     table = {
         "null": ((0, CALM),),
         "covariate_only": ((0, CALM), (cov_at, COVARIATE)),
         "concept_only": ((0, CALM), (cov_at, CONCEPT_FROM_CALM)),
         "both": ((0, CALM), (cov_at, COVARIATE), (con_at, CONCEPT)),
+        "recurring": (
+            (0, CALM),
+            (12_000, CONCEPT_FROM_CALM),
+            (20_000, RETURN_TO_CALM),
+            (25_000, CONCEPT_FROM_CALM),
+        ),
     }
     if kind not in table:
         raise ValueError(f"unknown scenario {kind!r}; choose from {sorted(table)}")

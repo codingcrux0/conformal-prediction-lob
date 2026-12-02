@@ -22,7 +22,7 @@ from lobcp.metrics import summarize
 from lobcp.report import markdown_tables, summarize_runs
 from lobcp.stream import StreamConfig
 
-SCENARIOS = ["null", "covariate_only", "concept_only", "both"]
+SCENARIOS = ["null", "covariate_only", "concept_only", "both", "recurring"]
 H1_HORIZON = 3000  # a KS alarm "leads to" a perf alarm / accuracy loss within 5 min
 
 
@@ -54,7 +54,7 @@ def run_one(args) -> dict:
 
     rows, events = [], {}
     for name, r in results.items():
-        m = summarize(r, P.shifts, P.step_seconds, alpha=cfg.alpha)
+        m = summarize(r, P.shifts, P.step_seconds, alpha=cfg.alpha, econ=P.econ)
         rows.append({"scenario": scenario, "seed": seed, **m})
         events[name] = r.events
     static = results["static"]

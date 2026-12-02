@@ -5,8 +5,8 @@ checking, understanding, and presenting**. Every task below is small, has exact 
 and a "done when" line. Tick the box in this file in your pull request when you finish.
 
 Everyone first (30 minutes):
-- [ ] Set up: `python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,collect]"`
-- [ ] Run `pytest` (all green) and `python scripts/run_mvp.py` (prints a demo, saves a figure).
+- [ ] Set up: `python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,research,collect]"`
+- [ ] Run `pytest` (all green), `lobcp serve` (the app opens in your browser) and `python scripts/run_mvp.py` (prints a demo, saves a figure).
 - [ ] Read [`LEARN.md`](LEARN.md) sections 1 to 3 and the part about your own modules.
 
 ---

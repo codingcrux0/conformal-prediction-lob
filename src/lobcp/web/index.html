@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>lobcp: a market forecast that knows when it stops working</title>
+  <meta name="description" content="Order book forecasting with honest uncertainty. It notices when the market changes, tells harmless changes from harmful ones, and only retrains when it must.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <span class="brand">lobcp</span>
+    <nav>
+      <a href="#about">How it works</a>
+      <a href="#install">Install</a>
+      <a href="https://github.com/codingcrux0/conformal-prediction-lob">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>A market forecast that knows when it stops working</h1>
+      <p class="lead">Markets change their rules without warning, and a model trained on yesterday's rules fails silently.
+        This project forecasts the next second of price movement from the order book, keeps its uncertainty honest,
+        and retrains only when a change actually hurts. Pick a market below and compare.</p>
+    </section>
+
+    <section class="controls" aria-label="Choose a market">
+      <div id="tabs" class="tabs" role="tablist"></div>
+      <form id="run" class="run" hidden>
+        <label for="seed">Random seed</label>
+        <input id="seed" type="number" min="0" max="10000" value="1">
+        <button type="submit" id="runBtn">Run this seed</button>
+        <span id="runMsg" role="status"></span>
+      </form>
+    </section>
+
+    <section class="story">
+      <h2 id="title"></h2>
+      <p id="story"></p>
+    </section>
+
+    <section aria-label="Scoreboard">
+      <div class="scroll"><table id="score" class="score"></table></div>
+      <p class="note">Coverage is how often the true outcome was inside the model's answer set. The promise is 90%.</p>
+    </section>
+
+    <section aria-label="Charts">
+      <div id="legend" class="legend"></div>
+      <div class="markers-row">
+        <label for="focus">Mark reactions for</label>
+        <select id="focus"></select>
+        <span class="glyphs"><b>●</b> reweight &nbsp; <b>▲</b> new model &nbsp; <b>△</b> retrain tried, old kept &nbsp; <b>◆</b> switch to a stored model &nbsp; <b>|</b> alarm</span>
+      </div>
+      <figure class="chart" id="c-acc">
+        <figcaption><h3>Is the model still right?</h3>
+          <p>How often the top guess was right over the last minute. A sharp drop means the market's rules changed.</p></figcaption>
+      </figure>
+      <figure class="chart" id="c-cov">
+        <figcaption><h3>Is the uncertainty still honest?</h3>
+          <p>How often the true outcome fell inside the answer set. The dotted line is the 90% promise. Below it, the model's uncertainty can no longer be trusted.</p></figcaption>
+      </figure>
+      <figure class="chart" id="c-val">
+        <figcaption><h3>Would a market maker profit from it?</h3>
+          <p>A toy score in price ticks. Each time the model is confident, a market maker pulls its quote on the side the price is about to move toward. Rising means the forecasts are worth using; falling means they cost money.</p></figcaption>
+      </figure>
+      <details class="table-view">
+        <summary>Show the data as a table</summary>
+        <div class="scroll"><table id="data" class="score"></table></div>
+      </details>
+    </section>
+
+    <section id="about" class="about">
+      <h2>How it works</h2>
+      <div class="cols">
+        <div><h3>1. Forecast</h3><p>A gradient-boosted model reads the order book (who wants to buy or sell, and how much) and estimates whether the price will go down, stay flat or go up in the next second.</p></div>
+        <div><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain.</p></div>
+        <div><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain only for the second.</p></div>
+        <div><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, within seconds, instead of retraining.</p></div>
+      </div>
+      <h3 class="limits-title">What this is not</h3>
+      <p>These markets are simulated, with shifts injected at known times so detection delay can be measured. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
+    </section>
+
+    <section id="install" class="about">
+      <h2>Run it yourself</h2>
+      <p>You need Python 3.10 or newer. This opens the same app on your own computer, where you can also run any random seed.</p>
+      <pre><code>pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
+lobcp serve</code></pre>
+      <p>The app opens at <code>http://127.0.0.1:8000</code>. Nothing leaves your computer.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Built by Team Triple torrent for the IITB-Optiver Perceptron Hackathon 2026. Open source under the MIT licence.</p>
+  </footer>
+
+  <div id="tip" class="tip" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

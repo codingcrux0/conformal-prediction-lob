@@ -70,6 +70,10 @@ class StreamConfig:
     min_ess: float = 100.0  # minimum effective calibration size, else abstain
     w_lo: float = 0.05
     w_hi: float = 20.0
+    # regime bank (policy "regime_bank"): keep past models, switch to the one that fits now
+    bank_window: int = 300  # matured steps used to compare models (30 s)
+    bank_margin: float = 0.06  # a model must beat the current one by this much (mean score)
+    bank_max: int = 4
 
     def __post_init__(self):
         if self.embargo < self.h:
@@ -89,6 +93,7 @@ class Policy:
     on_feature_alarm: str | None = None  # None, "refit", or "reweight"
     perf_monitor: str | None = None  # None, "cusum", or "page_hinkley"
     periodic_every: int | None = None
+    regime_bank: bool = False  # keep every adopted model; switch back when a regime returns
 
 
 POLICIES = {
@@ -102,6 +107,14 @@ POLICIES = {
         feature_monitor="ks+auc",
         on_feature_alarm="reweight",
         perf_monitor="cusum",
+    ),
+    "regime_bank": Policy(
+        "regime_bank",
+        conformal="aci",
+        feature_monitor="ks+auc",
+        on_feature_alarm="reweight",
+        perf_monitor="cusum",
+        regime_bank=True,
     ),
 }
 
@@ -133,6 +146,9 @@ class StreamResult:
     def refits(self) -> list[dict]:
         return [e for e in self.events if e["type"] == "refit"]
 
+    def switches(self) -> list[dict]:
+        return [e for e in self.events if e["type"] == "switch"]
+
 
 class _Engine:
     def __init__(self, X, y, policy: Policy, cfg: StreamConfig, seed: int, model_kwargs: dict):
@@ -149,6 +165,10 @@ class _Engine:
         self.aci = ACI(cfg.alpha, cfg.gamma) if policy.conformal == "aci" else None
         self.cusum_h: float | None = None
         self.ph_lambda: float | None = None
+        self.bank: list[dict] = []  # heads: {"model", "probs"}; probs for every live row
+        self.head: dict | None = None
+        self.first_live: int | None = None
+        self.last_switch = -(10**9)
 
     # ------------------------------------------------------------------ fitting
     def fit(self, train: slice, cal: slice, now: int, model=None) -> None:
@@ -158,6 +178,8 @@ class _Engine:
         assert train.stop + cfg.h <= now and cal.stop + cfg.h <= now, "unmatured labels used"
         self.model = model or self._new_model().fit(X[train], y[train])
         self.probs[now:] = self.model.predict_proba(X[now:])
+        if self.p.regime_bank:
+            self._register_head(now, cal.start)
         cal_probs = self.model.predict_proba(X[cal])
         self.cal_slice = cal
         self.cal_scores = lac_scores(cal_probs, y[cal])
@@ -177,6 +199,57 @@ class _Engine:
 
     def _new_model(self):
         return make_model(self.cfg.model, seed=self.seed, **self.model_kwargs)
+
+    # ------------------------------------------------------------- regime bank
+    def _register_head(self, now: int, cal_start: int) -> None:
+        """Remember the model that was just adopted, with its predictions for every row
+        from the first calibration window on (so it can be compared with other models on
+        any recent matured window; those windows are out-of-sample for it)."""
+        if self.first_live is None:
+            self.first_live = cal_start
+        probs = np.full((len(self.y), 3), np.nan)
+        probs[self.first_live :] = self.model.predict_proba(self.X[self.first_live :])
+        self.head = {"model": self.model, "probs": probs}
+        self.bank.append(self.head)
+        if len(self.bank) > self.cfg.bank_max:  # drop the oldest head that is not in use
+            self.bank.pop(next(i for i, b in enumerate(self.bank) if b is not self.head))
+
+    def _head_score(self, head: dict, t: int) -> float:
+        """Mean nonconformity of a head on the latest matured window: lower is better."""
+        w = slice(t - self.cfg.h - self.cfg.bank_window, t - self.cfg.h)
+        return float(lac_scores(head["probs"][w], self.y[w]).mean())
+
+    def maybe_switch(self, t: int) -> None:
+        """If a stored model clearly fits the last 30 s of matured labels better than the
+        one in use, switch to it at once (no retraining, no waiting for new labels)."""
+        cfg = self.cfg
+        if len(self.bank) < 2 or t - self.last_switch < cfg.bank_window:
+            return
+        scores = [self._head_score(b, t) for b in self.bank]
+        best = int(np.argmin(scores))
+        cur = next(i for i, b in enumerate(self.bank) if b is self.head)
+        if best == cur or scores[cur] - scores[best] < cfg.bank_margin:
+            return
+        self.head = self.bank[best]
+        self.model = self.head["model"]
+        self.probs[t:] = self.head["probs"][t:]
+        cal = slice(t - cfg.h - cfg.r_cal, t - cfg.h)
+        self.cal_slice = cal
+        cal_probs = self.head["probs"][cal]
+        self.cal_scores = lac_scores(cal_probs, self.y[cal])
+        self.cal_acc = float(np.mean(cal_probs.argmax(1) == self.y[cal]))
+        self.calib = Calibrator(self.cal_scores)
+        self.w_test, self.ess_ok = None, True
+        if self.aci:
+            self.aci.reset()
+        if self.cusum:
+            self.cusum.S = 0.0
+        if self.pending and self.pending["kind"] in ("cusum", "page_hinkley"):
+            self.pending = None  # the stored model already fixes what the refit was for
+        self.last_switch = t
+        self.events.append(
+            {"t": t, "type": "switch", "kind": "bank", "head": best, "gain": scores[cur] - scores[best]}
+        )
 
     def recalibrate(self, now: int) -> None:
         """Keep the model, rebuild the calibration set from the latest matured window."""
@@ -328,7 +401,9 @@ class _Engine:
             if self.pending and t >= self.pending["due"]:  # 2. scheduled reaction
                 self.run_pending(t)
 
-            k = t - start  # 3. feature monitors
+            k = t - start  # 3. regime bank, then feature monitors
+            if p.regime_bank and k % cfg.mon_stride == 0:
+                self.maybe_switch(t)
             if self.ks and k % cfg.mon_stride == 0:
                 cur = X[t - cfg.window + 1 : t + 1]
                 if self.ks.check(cur)[2]:

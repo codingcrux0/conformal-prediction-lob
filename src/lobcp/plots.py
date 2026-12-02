@@ -14,13 +14,15 @@ import pandas as pd  # noqa: E402
 from .data.synthetic import STEP_SECONDS  # noqa: E402
 from .metrics import rolling  # noqa: E402
 
-# Validated categorical slots 1-3 (safe for colour-blind readers in any pairing).
-COLORS = {"shift_aware": "#2a78d6", "ks_retrain": "#eb6834", "static": "#1baf7a"}
+# Validated categorical slots 1-4, in the same order as the web app (dash patterns are the
+# second cue there; here the legend and direct labels carry identity).
+COLORS = {"regime_bank": "#2a78d6", "shift_aware": "#eb6834", "ks_retrain": "#1baf7a", "static": "#eda100"}
 LABELS = {
+    "regime_bank": "Shift-aware + regime memory (ours)",
     "ph_retrain": "Page-Hinkley retrain",
     "periodic": "Periodic retrain",
     "aci_only": "ACI only (no refit)",
-    "shift_aware": "Shift-aware (ours)",
+    "shift_aware": "Shift-aware, no memory (ours)",
     "ks_retrain": "KS-triggered retrain",
     "static": "Static",
 }
@@ -66,62 +68,62 @@ def _shift_lines(ax, shifts, start, names):
         )
 
 
-def timeline(tr, events: list[dict], out: Path) -> None:
-    """Rolling accuracy and coverage through both shifts, with our reactions marked.
+def timeline(tr, events: list[dict], out: Path, shift_names: list[str]) -> None:
+    """Rolling accuracy and coverage through the shifts, with our reactions marked.
     ``tr`` maps "y", "start", "end", "shifts" and "<policy>.pred/.covered" to arrays."""
     y, start, end = tr["y"], int(tr["start"]), int(tr["end"])
     shifts = tr["shifts"]
     idx = np.arange(start, end)
     minutes = (idx - start) * STEP_SECONDS / 60
-    fig, axes = plt.subplots(2, 1, figsize=(10, 6.4), sharex=True)
-    for name in ("static", "ks_retrain", "shift_aware"):
+    fig, axes = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
+    for name in [n for n in ("static", "ks_retrain", "shift_aware", "regime_bank") if f"{n}.pred" in tr]:
         acc = rolling((tr[f"{name}.pred"][idx] == y[idx]).astype(float), ROLL)
         cov = rolling(tr[f"{name}.covered"][idx].astype(float), ROLL)
         for ax, series in zip(axes, (acc, cov)):
             ax.plot(minutes, series, color=COLORS[name], lw=2, label=LABELS[name])
     axes[1].axhline(0.9, color=INK, lw=1, ls=":")
     axes[1].text(0.2, 0.905, "90% target", color=INK, fontsize=9, va="bottom")
-    names = ["covariate", "concept"][: len(shifts)]
     for ax in axes:
-        _shift_lines(ax, shifts, start, names)
+        _shift_lines(ax, shifts, start, shift_names)
+    blue = COLORS["regime_bank"]
     for e in events:
-        if e["type"] in ("refit", "reweight"):
+        if e["type"] in ("refit", "reweight", "switch"):
             x = (e["t"] - start) * STEP_SECONDS / 60
-            filled = e["type"] == "reweight" or e.get("kept") == "new"
+            filled = e["type"] != "refit" or e.get("kept") == "new"
             axes[0].plot(
                 [x],
                 [0.04],
                 transform=axes[0].get_xaxis_transform(),
-                marker="o" if e["type"] == "reweight" else "^",
+                marker={"reweight": "o", "switch": "D"}.get(e["type"], "^"),
                 ms=9,
-                color=COLORS["shift_aware"] if filled else SURFACE,
-                mec=COLORS["shift_aware"],
+                color=blue if filled else SURFACE,
+                mec=blue,
                 mew=2,
                 zorder=5,
             )
     axes[0].set_title(
         "Rolling 1-minute accuracy (lines coincide until a policy swaps its model)\n"
-        "our reactions: ● reweight   ▲ refit adopted   △ refit tried, old model kept",
+        "our reactions: ● reweight  ▲ refit adopted  △ refit tried, old model kept  ◆ switch to stored model",
         fontsize=10,
     )
     axes[0].set_ylabel("accuracy")
     axes[1].set_title("Rolling 1-minute coverage of the 90% prediction sets")
     axes[1].set_ylabel("coverage")
     axes[1].set_xlabel("minutes since live start")
-    axes[1].legend(loc="lower left", ncols=3)
+    axes[1].legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncols=2)
     fig.tight_layout()
     fig.savefig(out, dpi=160)
     plt.close(fig)
 
 
-def bars(summary: pd.DataFrame, out: Path) -> None:
-    """Per-policy means with 95% bootstrap CIs on the 'both' scenario."""
-    s = summary[summary.scenario == "both"]
-    pols = ["static", "aci_only", "periodic", "ph_retrain", "ks_retrain", "shift_aware"]
+def bars(summary: pd.DataFrame, out: Path, scenario: str = "recurring") -> None:
+    """Per-policy means with 95% bootstrap CIs for one scenario (default: the recurring regime)."""
+    s = summary[summary.scenario == scenario]
+    pols = ["static", "aci_only", "periodic", "ph_retrain", "ks_retrain", "shift_aware", "regime_bank"]
     panels = [
-        ("concept_after.accuracy", "Accuracy after\nthe harmful shift"),
+        ("concept2_during.accuracy", "Accuracy when the harmful\nregime returns"),
         ("all.coverage", "Coverage, whole stream\n(target 0.90, dotted)"),
-        ("refits", "Refit attempts\nper run"),
+        ("all.value", "Market-maker value\n(ticks per step)"),
     ]
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.8))
     for ax, (metric, title) in zip(axes, panels):

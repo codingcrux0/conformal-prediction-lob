@@ -1,7 +1,16 @@
-"""Evaluation metrics from the abstract (section 7), computed from one ``StreamResult``.
+"""Evaluation metrics, computed from one ``StreamResult``.
 
 Phases: ``pre`` is before the first true shift. Each shift gets a ``during`` phase (the
 first ``during`` steps, when policies are still reacting) and an ``after`` phase.
+
+Quote-pull value (``value``): a toy market-maker lens on forecast quality. A market maker
+quotes both sides at the touch. If it expects the price to rise it should pull its ASK (a
+fill there sells just before the rise); if it expects a fall it pulls its BID. Pulling a
+side forgoes the half-spread it would earn on a fill but avoids the move against it, so
+the value of one pull is ``move - half_spread`` (up forecast) or ``-move - half_spread``
+(down forecast), in ticks per fill opportunity. We assume fills happen independently of
+the forecast; real fills are adversely selected, so real value would be higher. This is a
+measuring stick for forecasts, not a profit claim or a full market-making simulator.
 """
 
 from __future__ import annotations
@@ -13,14 +22,40 @@ from .stream import StreamResult
 UNNECESSARY_DROP = 0.02  # a refit is "unnecessary" if the old model lost < 2 accuracy points
 
 
-def _phase_stats(res: StreamResult, lo: int, hi: int) -> dict:
+def quote_value_steps(res: StreamResult, idx: np.ndarray, move: np.ndarray, half_spread: np.ndarray):
+    """Quote-pull value per step (ticks), acting on singleton conformal sets, and acting on
+    every argmax forecast (ignoring uncertainty). Steps with no action are 0."""
+    sets = res.sets[idx]
+    only = sets.sum(1) == 1
+    up, down = only & sets[:, 2], only & sets[:, 0]
+    v_sets = np.where(up, move[idx] - half_spread[idx], 0.0) + np.where(
+        down, -move[idx] - half_spread[idx], 0.0
+    )
+    pred = res.pred[idx]
+    v_all = np.where(pred == 2, move[idx] - half_spread[idx], 0.0) + np.where(
+        pred == 0, -move[idx] - half_spread[idx], 0.0
+    )
+    return v_sets, v_all
+
+
+def quote_value(res: StreamResult, idx: np.ndarray, move: np.ndarray, half_spread: np.ndarray):
+    """Mean of ``quote_value_steps`` (sets, argmax)."""
+    v_sets, v_all = quote_value_steps(res, idx, move, half_spread)
+    return float(v_sets.mean()), float(v_all.mean())
+
+
+def _phase_stats(res: StreamResult, lo: int, hi: int, econ=None) -> dict:
     idx = np.arange(lo, hi)
     y = res.y[idx]
     covered = res.sets[idx, y]
     size = res.sets[idx].sum(1)
     keep = ~res.abstain[idx]
     correct = res.pred[idx] == y
+    value = {}
+    if econ is not None:
+        value["value"], value["value_argmax"] = quote_value(res, idx, *econ)
     return {
+        **value,
         "n": len(idx),
         "coverage": float(covered.mean()),
         "set_size": float(size.mean()),
@@ -49,13 +84,15 @@ def summarize(
     step_seconds: float,
     during: int = 3000,
     alpha: float = 0.1,
+    econ: tuple[np.ndarray, np.ndarray] | None = None,
 ) -> dict:
-    """All per-run metrics in one flat-ish dict (easy to turn into a table)."""
+    """All per-run metrics in one flat-ish dict (easy to turn into a table).
+    ``econ`` = (forward move in ticks, half spread in ticks) per row, for ``value``."""
     out: dict = {"policy": res.policy}
     for name, lo, hi in phases(res, shifts, during):
-        for k, v in _phase_stats(res, lo, hi).items():
+        for k, v in _phase_stats(res, lo, hi, econ).items():
             out[f"{name}.{k}"] = v
-    whole = _phase_stats(res, res.start, res.end)
+    whole = _phase_stats(res, res.start, res.end, econ)
     out.update({f"all.{k}": v for k, v in whole.items()})
     out["all.coverage_gap"] = whole["coverage"] - (1 - alpha)
 
@@ -79,6 +116,7 @@ def summarize(
 
     refits = res.refits()
     hours = (res.end - res.start) * step_seconds / 3600
+    out["head_switches"] = len(res.switches())
     out["refits"] = len(refits)  # refit attempts (each one trains a model)
     out["model_swaps"] = sum(1 for r in refits if r.get("kept", "new") == "new")
     out["refits_per_day"] = len(refits) / hours * 24

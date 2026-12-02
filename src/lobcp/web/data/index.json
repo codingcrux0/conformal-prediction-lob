@@ -1,0 +1,32 @@
+[
+ {
+  "scenario": "both",
+  "title": "A harmless shift, then a harmful one",
+  "story": "At about 7 minutes the book gets thin and wide, but price still follows the same rule. At about 17 minutes the rule itself flips. Watch which policies notice the difference.",
+  "seed": 0
+ },
+ {
+  "scenario": "recurring",
+  "title": "A harmful regime that comes, goes and returns",
+  "story": "The rule flips at about 7 minutes, the market recovers at about 20 minutes, and the harmful regime comes back at about 28 minutes. A model with regime memory switches back within seconds each time.",
+  "seed": 0
+ },
+ {
+  "scenario": "covariate_only",
+  "title": "Only a harmless shift",
+  "story": "The book changes shape but the price rule does not. The right reaction is to avoid overreacting: keep the model and keep the 90% promise.",
+  "seed": 0
+ },
+ {
+  "scenario": "concept_only",
+  "title": "Only a harmful shift",
+  "story": "The price rule flips with no warning in the inputs. Input-only monitors such as KS see little; watching the model's own errors catches it.",
+  "seed": 0
+ },
+ {
+  "scenario": "null",
+  "title": "A calm market, no shift at all",
+  "story": "Nothing changes. A good system stays quiet: few false alarms and no needless retraining.",
+  "seed": 0
+ }
+]

@@ -14,3 +14,4 @@ Write every known gap here (both machines), in UTC.
 
 | machine | from | to | reason |
 |---|---|---|---|
+| Aditya's MacBook Air | 2026-12-02 18:23 | 2026-12-02 18:59 | laptop ran out of battery and hibernated; collector reconnected on wake |

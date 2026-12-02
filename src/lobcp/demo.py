@@ -1,0 +1,155 @@
+"""Build the data behind the web app: one synthetic market, four policies, small JSON.
+
+``build_payload`` runs the policies and returns plain dicts of rolling accuracy, rolling
+coverage, cumulative quote-pull value, event markers and a summary table. The app ships
+with seed-0 results for every scenario (``lobcp build-demo`` regenerates them) and can
+rebuild any seed on request.
+"""
+
+from __future__ import annotations
+
+import json
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+from .experiment import prepare_synthetic
+from .metrics import quote_value_steps, rolling, summarize
+from .stream import POLICIES, StreamConfig, StreamResult, run_stream
+
+WEB_DIR = Path(__file__).parent / "web"
+DATA_DIR = WEB_DIR / "data"
+POLICY_ORDER = ("regime_bank", "shift_aware", "ks_retrain", "static")
+LABELS = {
+    "regime_bank": "Shift-aware + regime memory (ours)",
+    "shift_aware": "Shift-aware, no memory (ours)",
+    "ks_retrain": "Retrain on every KS alarm",
+    "static": "Static (never updates)",
+}
+SCENARIOS = {
+    "both": {
+        "title": "A harmless shift, then a harmful one",
+        "story": (
+            "At about 7 minutes the book gets thin and wide, but price still follows the same rule. "
+            "At about 17 minutes the rule itself flips. Watch which policies notice the difference."
+        ),
+    },
+    "recurring": {
+        "title": "A harmful regime that comes, goes and returns",
+        "story": (
+            "The rule flips at about 7 minutes, the market recovers at about 20 minutes, and the "
+            "harmful regime comes back at about 28 minutes. A model with regime memory switches "
+            "back within seconds each time."
+        ),
+    },
+    "covariate_only": {
+        "title": "Only a harmless shift",
+        "story": (
+            "The book changes shape but the price rule does not. The right reaction is to avoid "
+            "overreacting: keep the model and keep the 90% promise."
+        ),
+    },
+    "concept_only": {
+        "title": "Only a harmful shift",
+        "story": (
+            "The price rule flips with no warning in the inputs. Input-only monitors such as KS "
+            "see little; watching the model's own errors catches it."
+        ),
+    },
+    "null": {
+        "title": "A calm market, no shift at all",
+        "story": ("Nothing changes. A good system stays quiet: few false alarms and no needless retraining."),
+    },
+}
+STRIDE = 50  # one chart point every 5 s
+ROLL = 600  # rolling window: 1 minute
+
+
+def _minutes(idx: np.ndarray, start: int, step_seconds: float) -> list[float]:
+    return [round(float((i - start) * step_seconds / 60), 3) for i in idx]
+
+
+def _events(res: StreamResult, start: int, step_seconds: float) -> list[dict]:
+    out = []
+    for e in res.events:
+        if e["type"] == "alarm" and e["kind"] in ("cusum", "page_hinkley"):
+            kind = "alarm_perf"
+        elif e["type"] == "alarm":
+            kind = "alarm_feature"
+        elif e["type"] == "refit":
+            kind = "refit_new" if e.get("kept") == "new" else "refit_old"
+        elif e["type"] in ("reweight", "switch"):
+            kind = e["type"]
+        else:
+            continue
+        out.append(
+            {"t": round((e["t"] - start) * step_seconds / 60, 3), "type": kind, "detail": e.get("kind", "")}
+        )
+    return out
+
+
+def _clean(d: dict) -> dict:
+    return {
+        k: (round(v, 4) if isinstance(v, float) and np.isfinite(v) else None if isinstance(v, float) else v)
+        for k, v in d.items()
+    }
+
+
+def build_payload(scenario: str, seed: int = 0, policies: tuple[str, ...] = POLICY_ORDER) -> dict:
+    """Run ``policies`` on one synthetic scenario and package the results for the app."""
+    cfg = StreamConfig()
+    P = prepare_synthetic(scenario, seed, cfg)
+    results = {
+        name: run_stream(P.X, P.y, POLICIES[name], cfg, P.train, P.cal, P.start, seed=seed)
+        for name in policies
+    }
+    start, end = P.start, next(iter(results.values())).end
+    idx = np.arange(start, end)
+    sample = idx[ROLL - 1 :: STRIDE]
+    pol: dict[str, dict] = {}
+    for name, res in results.items():
+        correct = (res.pred[idx] == P.y[idx]).astype(float)
+        covered = res.sets[idx, P.y[idx]].astype(float)
+        v_sets, _ = quote_value_steps(res, idx, P.move, P.half_spread)
+        acc, cov = rolling(correct, ROLL), rolling(covered, ROLL)
+        cum = np.cumsum(v_sets)
+        take = sample - start
+        summary = summarize(res, P.shifts, P.step_seconds, during=1500, alpha=cfg.alpha, econ=P.econ)
+        pol[name] = {
+            "label": LABELS[name],
+            "accuracy": [round(float(acc[i]), 4) for i in take],
+            "coverage": [round(float(cov[i]), 4) for i in take],
+            "value": [round(float(cum[i]), 2) for i in take],
+            "events": _events(res, start, P.step_seconds),
+            "summary": _clean(summary),
+        }
+    return {
+        "scenario": scenario,
+        "seed": seed,
+        "title": SCENARIOS[scenario]["title"],
+        "story": SCENARIOS[scenario]["story"],
+        "target_coverage": 1 - cfg.alpha,
+        "x": _minutes(sample, start, P.step_seconds),
+        "shifts": [{"t": round((s - start) * P.step_seconds / 60, 3), "label": n} for s, n in P.shifts],
+        "policies": pol,
+    }
+
+
+def build_demo(out_dir: Path = DATA_DIR, seed: int = 0, jobs: int = 5) -> list[Path]:
+    """Regenerate the shipped demo data (about a minute on several cores)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    names = list(SCENARIOS)
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        payloads = list(pool.map(build_payload, names, [seed] * len(names)))
+    paths = []
+    for name, payload in zip(names, payloads, strict=True):
+        path = out_dir / f"{name}_seed{seed}.json"
+        path.write_text(json.dumps(payload, separators=(",", ":")))
+        paths.append(path)
+    index = [
+        {"scenario": n, "title": SCENARIOS[n]["title"], "story": SCENARIOS[n]["story"], "seed": seed}
+        for n in names
+    ]
+    (out_dir / "index.json").write_text(json.dumps(index, indent=1))
+    return paths

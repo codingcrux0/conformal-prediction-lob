@@ -1,0 +1,73 @@
+import http.client
+import json
+import threading
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from lobcp.demo import DATA_DIR, SCENARIOS, WEB_DIR, build_payload
+from lobcp.server import _Jobs, make_handler
+
+
+@pytest.fixture(scope="module")
+def server():
+    jobs = _Jobs()
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(WEB_DIR, jobs))
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield httpd.server_address[1]
+    httpd.shutdown()
+    httpd.server_close()
+    jobs.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def request(port, method, path):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.request(method, path)  # path is sent as is: no client-side normalisation
+    resp = conn.getresponse()
+    return resp.status, resp.read()
+
+
+def test_app_pages_and_status(server):
+    status, body = request(server, "GET", "/")
+    assert status == 200 and b"lobcp" in body
+    for asset in ("/style.css", "/app.js", "/data/index.json"):
+        assert request(server, "GET", asset)[0] == 200
+    status, body = request(server, "GET", "/api/status")
+    assert status == 200 and json.loads(body)["live"] is True
+    assert json.loads(request(server, "GET", "/api/job")[1])["state"] == "idle"
+
+
+@pytest.mark.parametrize(
+    "path", ["/../pyproject.toml", "/..%2fpyproject.toml", "/data/../../cli.py", "/nope"]
+)
+def test_server_refuses_to_leave_the_web_folder(server, path):
+    assert request(server, "GET", path)[0] == 404
+
+
+@pytest.mark.parametrize(
+    "query", ["scenario=../etc&seed=1", "scenario=null&seed=abc", "scenario=null&seed=99999", "seed=1"]
+)
+def test_run_endpoint_validates_input(server, query):
+    assert request(server, "POST", f"/api/run?{query}")[0] == 400
+
+
+def test_shipped_demo_data_is_complete_and_consistent():
+    index = json.loads((DATA_DIR / "index.json").read_text())
+    assert {i["scenario"] for i in index} == set(SCENARIOS)
+    for name in SCENARIOS:
+        d = json.loads((DATA_DIR / f"{name}_seed0.json").read_text())
+        n = len(d["x"])
+        assert set(d["policies"]) == {"regime_bank", "shift_aware", "ks_retrain", "static"}
+        for p in d["policies"].values():
+            assert len(p["accuracy"]) == len(p["coverage"]) == len(p["value"]) == n
+            assert "all.coverage" in p["summary"] and "all.value" in p["summary"]
+
+
+def test_build_payload_schema():
+    d = build_payload("null", seed=0, policies=("static",))
+    n = len(d["x"])
+    s = d["policies"]["static"]
+    assert d["scenario"] == "null" and d["shifts"] == [] and n > 100
+    assert len(s["accuracy"]) == len(s["coverage"]) == len(s["value"]) == n
+    assert 0.8 < s["summary"]["all.coverage"] < 0.97
+    json.dumps(d, allow_nan=False)  # strict JSON: a NaN would break the browser

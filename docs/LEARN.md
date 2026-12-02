@@ -126,6 +126,36 @@ reference data:
 
 Every policy uses the **same refit routine**, so comparisons are fair.
 
+### 3.7 Regime memory (our extra idea, `policy "regime_bank"` in `stream.py`)
+Markets often *come back* to a state they were in before: news spikes, then calm returns,
+then another spike. Retraining from scratch each time takes minutes, because the new
+model needs a window of fresh, matured labels. So we **keep every model we have adopted**
+(up to 4). Every 1 second we score each stored model on the last 30 seconds of matured
+labels. If a stored model beats the one in use by a clear margin, we **switch to it at once**
+(and recalibrate its conformal sets on the same window). No retraining, no waiting.
+* Only matured labels are used, and a stored model is always out-of-sample on the window
+  it is scored on, so there is no leakage.
+* A switch cancels a pending refit that a performance alarm had scheduled, because the stored
+  model already fixes what the refit was for.
+* Evidence: scenario `recurring` (harmful regime, recovery, harmful regime again).
+
+### 3.8 The market-maker lens (`metrics.py: quote_value_steps`)
+Optiver is a market maker. A market maker quotes both a buy and a sell price and is hurt
+when it trades just before the price moves against it (*adverse selection*). If our model
+is confident the price will rise, the market maker should **pull its sell quote**. Each pull
+gains the price move it avoids and loses the half-spread it would have earned. We add
+these up in *ticks* and call it **quote-pull value**. A stale model gets negative value
+(it pulls the wrong side). This is a toy score that assumes fills do not depend on our
+forecast, so it is a measuring stick, not a profit claim.
+
+### 3.9 The app (`server.py`, `demo.py`, `web/`)
+`lobcp serve` starts a tiny web server (Python standard library only) on your computer and
+opens the page in `web/`. The page draws everything itself, with no external libraries or
+internet needed. It ships with results already computed (`web/data/*.json`) so it opens
+instantly, and the "Run this seed" button asks the server to compute any other seed in a
+background process. The same static files are published on GitHub Pages, where the button
+is hidden because there is no server.
+
 ## 4. How we know it works
 
 * `scripts/run_benchmark.py`: 4 synthetic scenarios x 20 seeds x 6 policies. The synthetic
@@ -142,13 +172,15 @@ Every policy uses the **same refit routine**, so comparisons are fair.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate      # once
-pip install -e ".[dev,collect]"                          # once
+pip install -e ".[dev,research,collect]"                  # once
 pytest                                                   # all tests, ~10 s
 python scripts/run_mvp.py                                # 1-minute demo + figure
 python scripts/check_calibration.py --seeds 6            # false-alarm check
 python scripts/run_benchmark.py --seeds 20 --jobs 8      # full benchmark (~8 min)
 python scripts/make_figures.py                           # report figures
 python scripts/bench_latency.py                          # hot-path latency
+lobcp serve                                              # the interactive app
+lobcp build-demo                                         # rebuild the app's shipped data
 ```
 
 ## 6. Questions a judge may ask (and short answers)

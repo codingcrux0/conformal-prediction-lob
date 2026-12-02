@@ -59,7 +59,7 @@ def run_window(root, symbol, center, kind, name, rules, cfg) -> list[dict] | str
     P = prepare(book, cfg, n_train, n_cal, shifts=shifts, step_seconds=0.1, theta_rule=rules["theta_rule"])
     rows = []
     for r in run_all_policies(P, cfg).values():
-        m = summarize(r, P.shifts, P.step_seconds, during=5 * STEPS_PER_MIN, alpha=cfg.alpha)
+        m = summarize(r, P.shifts, P.step_seconds, during=5 * STEPS_PER_MIN, alpha=cfg.alpha, econ=P.econ)
         rows.append({"scenario": kind, "seed": name, **m})
     return rows
 

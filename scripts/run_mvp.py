@@ -43,10 +43,10 @@ def main() -> None:
     print("\n2-3) Detection, reaction and recovery")
     runs = {
         n: run_stream(P.X, P.y, POLICIES[n], cfg, P.train, P.cal, P.start, seed=SEED)
-        for n in ("static", "ks_retrain", "shift_aware")
+        for n in ("static", "ks_retrain", "shift_aware", "regime_bank")
     }
     for name, r in runs.items():
-        m = summarize(r, P.shifts, P.step_seconds)
+        m = summarize(r, P.shifts, P.step_seconds, econ=P.econ)
         print(f"\n   [{name}]")
         repeats = 0
         for i, e in enumerate(r.events):
@@ -81,7 +81,7 @@ def main() -> None:
         trace[f"{name}.covered"] = r.sets[np.arange(len(P.y)), np.maximum(P.y, 0)]
     out = Path("reports/figures")
     out.mkdir(parents=True, exist_ok=True)
-    timeline(trace, runs["shift_aware"].events, out / "mvp_timeline.png")
+    timeline(trace, runs["regime_bank"].events, out / "mvp_timeline.png", list(at))
     print(f"\nFigure: {out / 'mvp_timeline.png'}")
 
 

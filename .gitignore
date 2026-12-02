@@ -15,3 +15,7 @@ results/
 # Secrets and OS clutter
 .env
 .DS_Store
+
+# Packaging output
+build/
+dist/

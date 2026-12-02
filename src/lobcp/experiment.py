@@ -31,6 +31,12 @@ class Prepared:
     theta: float
     shifts: list[tuple[int, str]]
     step_seconds: float
+    move: np.ndarray  # forward mid-price move over h steps, in ticks
+    half_spread: np.ndarray  # half the quoted spread at each row, in ticks
+
+    @property
+    def econ(self) -> tuple[np.ndarray, np.ndarray]:
+        return self.move, self.half_spread
 
 
 def prepare(
@@ -68,6 +74,8 @@ def prepare(
         theta=theta,
         shifts=shifts or [],
         step_seconds=step_seconds,
+        move=move.to_numpy(dtype=float),
+        half_spread=feats["spread_ticks"].to_numpy(dtype=float) / 2,
     )
 
 
@@ -79,12 +87,13 @@ def prepare_synthetic(kind: str, seed: int, cfg: StreamConfig) -> Prepared:
 
 
 BASELINES = ("static", "aci_only", "ks_retrain", "ph_retrain")
+OURS = ("shift_aware", "regime_bank")
 
 
 def run_all_policies(P: Prepared, cfg: StreamConfig, seed: int = 0) -> dict[str, StreamResult]:
     """Our policy, every baseline, and a periodic retrain matched to our refit count."""
     common = dict(X=P.X, y=P.y, cfg=cfg, train=P.train, cal=P.cal, start=P.start, seed=seed)
-    results = {"shift_aware": run_stream(policy=POLICIES["shift_aware"], **common)}
+    results = {name: run_stream(policy=POLICIES[name], **common) for name in OURS}
     for name in BASELINES:
         results[name] = run_stream(policy=POLICIES[name], **common)
     n = max(len(results["shift_aware"].refits()), 1)
