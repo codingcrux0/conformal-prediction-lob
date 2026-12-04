@@ -3,20 +3,22 @@
 [![CI](https://github.com/codingcrux0/conformal-prediction-lob/actions/workflows/ci.yml/badge.svg)](https://github.com/codingcrux0/conformal-prediction-lob/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Calibrated, shift-aware order book forecasting.** `lobcp` predicts whether a price will go
-down, stay flat or go up in the next second, and wraps every forecast in an answer set that is
-right 90% of the time. It watches for market changes, tells **harmless** changes from
-**harmful** ones, retrains only when it must, and **remembers past regimes** so it can switch
-back to the right model within seconds when a regime returns.
+**Calibrated, shift-aware order book forecasting, live.** `lobcp` predicts whether a price
+will go down, stay flat or go up in the next second, and wraps every forecast in an answer
+set that is right 90% of the time. It watches for market changes, tells **harmless**
+changes from **harmful** ones, retrains only when it must, and **remembers past regimes**
+so it can switch back to the right model within seconds when a regime returns. It runs on
+simulated markets, on recorded Bitcoin order books, **live on Binance**, and on your own
+data.
 
 Built by Team Triple torrent (Aditya Rai, Sarvesh Shrirao, Rushank Bhoir) for the
 IITB-Optiver Perceptron Hackathon 2026, Theme 3, Problem 4: *order book forecasting under
 regime shifts*.
 
-![The interactive app](docs/app.png)
+![Live mode forecasting Bitcoin](docs/live.png)
 
-**Try it:** open the live demo at <https://codingcrux0.github.io/conformal-prediction-lob/>
-or run it on your own computer in two commands (below).
+**Try it:** open the online demo at <https://codingcrux0.github.io/conformal-prediction-lob/>
+(simulations and recorded markets), or install it to get live mode and your own data.
 
 ## Quick start
 
@@ -27,26 +29,44 @@ pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
 lobcp serve
 ```
 
-Your browser opens at `http://127.0.0.1:8000`. Nothing leaves your computer, and the
-install takes under a minute. Pick a market scenario, compare four policies, and press **Run
-this seed** to simulate any random seed yourself.
+Your browser opens at `http://127.0.0.1:8000`. On macOS, run `brew install libomp` once
+first (LightGBM needs it; without it the app still opens but cannot train models).
+
+| View | What you see |
+|---|---|
+| **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. |
+| **Real market** | Recorded Bitcoin order books from Binance replayed through every approach. |
+| **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. No account or key. |
+| **Your data** | Upload an order book CSV and get the same scoreboard and charts. |
+
+From the terminal:
+
+```bash
+lobcp live --symbol ethusdt         # the app, straight on the live page (BTC, ETH, SOL start instantly)
+lobcp sample-data book.csv          # an example order book CSV
+lobcp analyze book.csv              # analyse an order book without the browser
+```
+
+Only live mode uses the internet, to read Binance's public order book. The server only
+accepts connections from your own computer.
 
 <details>
-<summary>Run from a clone (for development, tests and the research scripts)</summary>
+<summary>Docker, and running from a clone (tests, research scripts)</summary>
+
+```bash
+docker build -t lobcp https://github.com/codingcrux0/conformal-prediction-lob.git
+docker run --rm -p 127.0.0.1:8000:8000 lobcp      # then open http://127.0.0.1:8000
+```
 
 ```bash
 git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -e ".[dev,research,collect]"
-lobcp serve            # the app
-pytest                 # 40 tests, about 30 seconds
+pip install -e ".[dev,research]"
+pytest                      # 60 tests, about 75 seconds
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
 </details>
-
-Useful options: `lobcp serve --port 9000`, `lobcp serve --no-browser`. By default the server
-only accepts connections from your own computer.
 
 ## The idea in 60 seconds
 
@@ -85,20 +105,24 @@ order book ─► features ─► LightGBM ─► conformal answer set ─► fo
 
 | Idea | Why it matters |
 |---|---|
-| **Retrain only when it hurts.** Input alarms reweight; only error alarms act. | Most input alarms are harmless, so naive "retrain on every alarm" wastes effort and can make things worse. |
+| **Retrain only when it hurts.** Input alarms reweight; only error alarms act. | About two in three input alarms are harmless, so "retrain on every alarm" wastes effort and can make things worse. |
 | **Regime memory.** A bank of past models and instant switching. | A returning regime is fixed in seconds instead of minutes (the delay of retraining on fresh labels). |
-| **Autocorrelation-aware thresholds.** Alarm limits come from the data itself, not from textbook tables. | A textbook KS test fires on 97% of checks in a calm market, which makes it useless here. |
+| **Thresholds that respect the data.** Alarm limits come from the data's own autocorrelation and from how uncertain the error baseline is. | A textbook KS test fires on 97% of checks in a calm market. Ours: about one false error alarm per hour. |
 | **A market-maker score.** Forecast quality as adverse-selection ticks. | Turns "accuracy" into the quantity a trading desk cares about. |
-| **No leakage by construction.** Labels reach every learner only after they settle; splits are purged with an embargo. | Prevents the silent look-ahead bugs that fake most backtests. Tests enforce it. |
+| **Live, with the same guarantees.** The full system on a real exchange feed, 0.06 ms per forecast. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
+| **No leakage by construction.** Labels reach every learner only after they settle; splits are purged with an embargo. | Prevents the silent look-ahead bugs that fake most backtests. Tests enforce it, live mode included. |
 
 We are not aware of prior work combining shift-type-aware conformal adaptation with a
 regime bank for order book forecasting, but we have not done an exhaustive literature search.
 
 ## Results
 
-Synthetic order books with shifts injected at known times, so detection delay can be
-measured. Every policy uses the same model and the same retraining routine, and they differ
-only in *when* and *how* they react. Mean and 95% bootstrap interval over **20 random seeds**.
+### Simulated markets
+
+Shifts are injected at known times, so detection delay can be measured. Every policy uses
+the same model and the same retraining routine, and they differ only in *when* and *how*
+they react. Mean and 95% bootstrap interval over **20 random seeds**
+(`python scripts/run_benchmark.py --seeds 20`).
 
 ![Policies compared on the recurring-regime scenario](reports/figures/policies_recurring.png)
 
@@ -106,42 +130,69 @@ only in *when* and *how* they react. Mean and 95% bootstrap interval over **20 r
 
 | | Static | Retrain on KS alarm | Retrain on Page-Hinkley | Shift-aware | **+ regime memory** |
 |---|---|---|---|---|---|
-| Coverage while the harmful regime returns (promise 0.90) | 0.62 | 0.71 | 0.70 | 0.90 | **0.90** [0.895, 0.901] |
-| Accuracy while it returns | 0.22 | 0.29 | 0.27 | 0.27 | **0.49** [0.46, 0.50] |
+| Coverage while the harmful regime returns (promise 0.90) | 0.62 | 0.71 | 0.70 | 0.90 | **0.90** [0.897, 0.902] |
+| Accuracy while it returns | 0.22 | 0.29 | 0.27 | 0.27 | **0.49** [0.49, 0.50] |
 | Coverage over the whole stream | 0.72 | 0.76 | 0.83 | 0.90 | **0.90** |
-| Accuracy when it commits to one answer | 0.35 | 0.42 | 0.50 | 0.66 | **0.71** [0.70, 0.72] |
+| Accuracy when it commits to one answer | 0.35 | 0.42 | 0.50 | 0.66 | **0.71** [0.71, 0.72] |
 | Market-maker value (ticks per step) | −0.25 | −0.15 | −0.03 | +0.08 | **+0.15** [0.14, 0.16] |
-| Retrains / switches to a stored model | 0 / 0 | 1.6 / 0 | 2.9 / 0 | 3.1 / 0 | 1.4 / 2.1 |
+| Retrains / switches to a stored model | 0 / 0 | 1.6 / 0 | 2.9 / 0 | 3.3 / 0 | 1.7 / 2.3 |
 
 **A harmless shift, then a harmful one** (no regime returns):
 
 | | Static | Retrain on KS alarm | Retrain on Page-Hinkley | **Shift-aware** |
 |---|---|---|---|---|
-| Coverage during the harmful shift | 0.59 | 0.65 | 0.63 | **0.89** |
-| Accuracy after the harmful shift | 0.22 | 0.26 | **0.49** | 0.47 |
-| Harmful shift detected by | n/a | KS in 25% of runs | CUSUM in 100%, in about 10 s | CUSUM in 100%, in about 10 s |
+| Coverage during the harmful shift | 0.59 | 0.65 | 0.63 | **0.90** |
+| Accuracy after the harmful shift | 0.22 | 0.26 | 0.49 | **0.49** |
+| Coverage over the whole stream | 0.76 | 0.80 | 0.85 | **0.90** |
+| Harmful shift detected by | n/a | KS in 25% of runs | Page-Hinkley in 100%, in about 26 s | CUSUM in 100%, in about 14–18 s |
+
+**False alarms on a calm market** (no shift at all): our error monitor raises 1.1 false
+alarms per hour [0.5, 1.8] (target 0.7) and retrains 0.4 times per 30-minute run, while
+matching the static model's accuracy (0.625 vs 0.626).
+
+### Real Bitcoin order books
+
+A calm evening on Binance (2 Dec 2026, 21:20–00:00 UTC; trained on the first hour,
+calibrated on the next 20 minutes, replayed for 80 minutes):
+
+| | Static | Retrain on KS alarm | **Shift-aware (+ memory)** |
+|---|---|---|---|
+| Coverage (promise 0.90) | 0.79 | 0.79 | **0.90** |
+| Accuracy of the top guess | 0.69 | 0.69 | 0.69 |
+| Accuracy when it commits to one answer | 0.72 | 0.72 | **0.80** |
+| Says "not sure" | 28% | 28% | 63% |
+| Market-maker value (ticks per step) | **+22.6** | **+22.6** | +5.6 |
+| Alarms / retrains | – | 0 / 0 | 0 / 0 |
+
+Even a quiet real market drifts enough that a calibration made 20 minutes earlier stops
+holding its promise (0.79 instead of 0.90); ours held it. The price is caution: it
+abstains more often, so it earns less on this measuring stick. Event windows around the
+US jobs report (4 Dec), the Fed decision (9 Dec) and CPI (10 Dec) are added to the app's
+Real market page as they are recorded.
+
+**Live:** a 26-minute live session on Bitcoin (4 Dec 2026, learned from the stream) checked
+7,680 forecasts and held 89.9% coverage, with 69% accuracy when it committed to one answer.
 
 ### Honest limitations
 
 * **Memory only helps when regimes return.** Without a return, "shift-aware" and "+ regime
-  memory" are equal (0.52 vs 0.52 accuracy in the harmless-then-harmful scenario).
-* **Page-Hinkley retraining matches us after a one-time shift** (0.49 vs 0.47 accuracy). Our
-  advantage over it is calibration (0.90 vs 0.85 coverage) and value, not raw accuracy.
-* **A harmless-only shift costs us a little.** A static model is marginally better there
-  (accuracy 0.621 vs 0.617; value +0.25 vs +0.23) because about one retrain per run is
-  unnecessary.
-* **The error monitor still over-alarms on calm data:** about 3 false alarms per hour against
-  a target of 0.7.
-* **One-second direction is hard.** Our policies abstain 74–88% of the time, depending on the scenario. This project claims
-  calibrated uncertainty, not trading profit.
-* **Synthetic data.** Real-data results around CPI, FOMC and NFP (4–10 Dec 2026) will be added
-  after those events. The market-maker score is a toy measuring stick that assumes fills do
-  not depend on the forecast; it is not a profit claim.
+  memory" are equal (0.487 vs 0.487 accuracy after the harmful shift).
+* **Page-Hinkley retraining matches us after a one-time shift** (0.486 vs 0.487 accuracy).
+  Our advantage over it is calibration (0.90 vs 0.85 coverage) and value, not raw accuracy.
+* **A harmless-only shift still costs a little.** A static model is marginally better there
+  (accuracy 0.621 vs 0.618; value +0.25 vs +0.23).
+* **Fewer false alarms cost some speed.** The error monitor now catches a harmful shift in
+  14–24 s (it was about 10–16 s when it raised three times as many false alarms).
+* **One-second direction is hard.** Our policies abstain 73–88% of the time in the
+  simulations and 63–92% on Bitcoin. This project claims calibrated uncertainty, not
+  trading profit.
+* **Real data is still small:** one calm window and one live session so far. The
+  market-maker score is a toy measuring stick that assumes fills do not depend on the
+  forecast; it is not a profit claim.
 
-About 68% of KS input alarms are *not* followed by an error alarm within five minutes, and KS
+About 67% of KS input alarms are *not* followed by an error alarm within five minutes, and KS
 catches the harmful shift in only 25–95% of runs (after 4–7 minutes), while the error monitor
-catches it in 100% of runs within seconds. Reproduce all of this with
-`python scripts/run_benchmark.py --seeds 20`.
+catches it in 100% of runs within seconds.
 
 ### Why textbook tests fail here (`scripts/check_calibration.py`, calm market)
 
@@ -150,7 +201,10 @@ catches it in 100% of runs within seconds. Reproduce all of this with
 | KS test with the textbook (independent rows) threshold | **34.4** (fires on 97% of checks) |
 | KS test with our block-permutation threshold | 4.4 |
 | Domain-classifier AUC, same method | 0.6 |
-| CUSUM, run-length calibrated | 2.4 |
+| CUSUM on errors, run-length calibrated with baseline uncertainty | 1.4 (was 2.4 before the fix; target 0.7) |
+
+10 calm runs of 30 minutes each (5 hours, so every single alarm adds 0.2 per hour); the
+20-seed benchmark measures 1.1 per hour [0.5, 1.8] for the error monitor inside the full system.
 
 Order book features are autocorrelated, so tests that assume independent rows are unusable.
 
@@ -163,36 +217,41 @@ Order book features are autocorrelated, so tests that assume independent rows ar
 | Weighted conformal set | 0.004 ms | 0.006 ms |
 | **Total** | **0.045 ms** | **0.058 ms** (budget: 1 ms) |
 
-The monitors run off the hot path: a KS check takes 1.5 ms and a domain-classifier check 3.4 ms.
+The monitors run off the hot path: a KS check takes 1.5 ms and a domain-classifier check
+3.4 ms. Retraining runs in a background thread in live mode.
 
-## Real data
+## Real data and live mode
 
-`scripts/collect_binance.py` records live Binance order books (top 20 levels every 100 ms; public
-data, no account or key). Two machines can record at once and the loader merges them.
-`scripts/run_real.py` then replays every policy around scheduled releases and automatically
-screened volatility shocks, following the rules in [`configs/events.yaml`](configs/events.yaml).
+`scripts/collect_binance.py` records live Binance order books (top 20 levels every 100 ms;
+public data, no account or key). Two machines can record at once and the loader merges them.
 
 ```bash
-python scripts/collect_binance.py --symbols btcusdt ethusdt     # leave running
-python scripts/run_real.py --calm 4                            # event study
+caffeinate -dims python scripts/collect_binance.py --symbols btcusdt ethusdt   # leave running
+python scripts/run_real.py --calm 4         # event study with the frozen rules in configs/events.yaml
+python scripts/build_real_demo.py           # put the recorded windows on the app's Real market page
+python scripts/build_live_models.py         # retrain the models live mode starts from
 ```
 
 ## Repository map
 
 ```
-src/lobcp/        the library: data, features, models, conformal, monitors, stream engine, app
-src/lobcp/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking, works offline)
-scripts/          benchmark, figures, calibration check, latency, collector, real-data runner
-tests/            40 tests (leakage, conformal coverage, monitors, server safety)
-docs/             LEARN.md (every idea explained from zero), TEAM.md, app screenshot
+src/lobcp/        the library: data, features, models, conformal, monitors, stream engine
+src/lobcp/live.py live mode (LiveEngine + the Binance stream); live_models/ holds its shipped models
+src/lobcp/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
+scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
+tests/            60 tests (leakage, conformal coverage, monitors, live engine, uploads, server safety)
+docs/             LEARN.md (every idea explained from zero), DEMO.md (finals script), TEAM.md
 ```
 
 * [`docs/LEARN.md`](docs/LEARN.md): a beginner's guide to every idea, file by file.
+* [`docs/DEMO.md`](docs/DEMO.md): the 3-minute demo, the backup plan and judges' questions.
 * [`CONTEXT.md`](CONTEXT.md): project rules, decisions and current state.
 
-The same static files power the GitHub Pages demo. To publish your own copy, enable
-**Settings → Pages → Source: GitHub Actions**; the workflow in `.github/workflows/pages.yml`
-does the rest.
+## Feedback and contributing
+
+Tried it? [Tell us what worked and what did not](https://github.com/codingcrux0/conformal-prediction-lob/issues/new?template=feedback.yml)
+(a short form). Found a bug? [Open a bug report](https://github.com/codingcrux0/conformal-prediction-lob/issues/new?template=bug.yml).
+Pull requests are welcome: run `pytest` and `ruff check .` first.
 
 ## References
 

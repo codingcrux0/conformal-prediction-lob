@@ -111,6 +111,14 @@ class KSMonitor:
         self.threshold = float(np.quantile(null, 1 - alpha))
         self.latch = _AlarmLatch(persist)
 
+    @classmethod
+    def from_threshold(cls, ref: np.ndarray, window: int, threshold: float, persist: int = 3) -> KSMonitor:
+        """Rebuild a monitor whose threshold was computed earlier (e.g. a saved live model)."""
+        self = cls.__new__(cls)
+        self.window, self.ref_sorted, self.threshold = window, np.sort(ref, axis=0), float(threshold)
+        self.latch = _AlarmLatch(persist)
+        return self
+
     def check(self, cur: np.ndarray) -> tuple[float, int, bool]:
         stat, feat = max_ks(self.ref_sorted, cur)
         return stat, feat, self.latch(stat > self.threshold)
@@ -224,6 +232,25 @@ class PageHinkley:
         return (z, z.copy(), z.copy(), z.copy())
 
 
+def mean_uncertainty(parts: list[np.ndarray], batch: int) -> float:
+    """How far the live mean of a score may sit from the mean of the reference ``parts``.
+
+    Two sources, added in quadrature:
+    * sampling error: the standard error of the pooled mean, from means of batches of
+      ``batch`` steps (long batches, so slow swings in the data are counted);
+    * model mismatch: the parts are independent estimates of the same level (e.g.
+      out-of-fold history and the calibration window); half their spread is how far
+      two honest estimates disagree, which a live model can disagree by too.
+    """
+    pooled = np.concatenate(parts)
+    n_batch = max(len(pooled) // batch, 4)
+    means = pooled[: n_batch * (len(pooled) // n_batch)].reshape(n_batch, -1).mean(axis=1)
+    se = means.std(ddof=1) / np.sqrt(n_batch)
+    level = [float(p.mean()) for p in parts if len(p)]
+    mismatch = (max(level) - min(level)) / 2 if len(level) > 1 else 0.0
+    return float(np.hypot(se, mismatch))
+
+
 def calibrate_arl0(
     step: Callable,
     init_state,
@@ -233,7 +260,8 @@ def calibrate_arl0(
     block: int,
     n_sims: int = 200,
     rng: np.random.Generator | None = None,
-    mean_jitter: bool = False,
+    mean_sd: float = 0.0,
+    offset_groups: int = 20,
 ) -> tuple[float, np.ndarray]:
     """Smallest threshold in ``grid`` whose average run length to a false alarm is at
     least ``target_arl``, measured on stationary-bootstrap replays of ``ref_values``
@@ -243,20 +271,21 @@ def calibrate_arl0(
     measures every grid value at once. Runs are censored at 3 x target, which makes
     the estimate conservative (it can only under-state ARL0).
 
-    ``mean_jitter``: the reference mean is itself an estimate from a short window, and
-    the live stream's true mean differs from it by about one standard error. With this
-    on, every simulated run is shifted by a random offset of that size (standard error
-    from batch means), so the threshold also covers "our baseline was slightly off".
+    ``mean_sd``: the reference mean is itself an estimate, so the live stream's true mean
+    differs from it. Runs are split into ``offset_groups`` groups; each group gets one
+    random offset with this standard deviation (see ``mean_uncertainty``) and its own
+    ARL0 (plain mean of its runs: within one stream, alarms per step = 1 / mean run length).
+    Across groups we average *rates* (harmonic mean of ARL0), because a stream whose
+    baseline is too low alarms often, and a too-high one cannot make up for it.
     Returns (threshold, estimated ARL0 per grid value).
     """
     rng = rng or np.random.default_rng(2)
     ref_values = np.asarray(ref_values, dtype=float)
     n, G = len(ref_values), len(grid)
-    offset = np.zeros(n_sims)
-    if mean_jitter:
-        n_batch = max(n // (2 * block), 2)
-        batch_means = ref_values[: n_batch * (n // n_batch)].reshape(n_batch, -1).mean(axis=1)
-        offset = rng.normal(0.0, batch_means.std(ddof=1) / np.sqrt(n_batch), n_sims)
+    groups = offset_groups if mean_sd > 0 else 1
+    if n_sims % groups:
+        raise ValueError("n_sims must be a multiple of offset_groups")
+    offset = np.repeat(rng.normal(0.0, mean_sd, groups) if mean_sd > 0 else np.zeros(1), n_sims // groups)
     max_len = int(3 * target_arl)
     first = np.full((n_sims, G), float(max_len))
     alive = np.ones((n_sims, G), dtype=bool)
@@ -275,6 +304,6 @@ def calibrate_arl0(
                 alive &= ~cross
         if not alive[:, -1].any():
             break
-    arl = first.mean(axis=0)
+    arl = 1.0 / (1.0 / first.reshape(groups, -1, G).mean(axis=1)).mean(axis=0)
     ok = np.nonzero(arl >= target_arl)[0]
     return float(grid[ok[0]] if len(ok) else grid[-1]), arl

@@ -1,0 +1,42 @@
+name: Feedback
+description: Tell us what you think after trying lobcp
+title: "Feedback: "
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for trying lobcp. Short answers are perfect.
+  - type: dropdown
+    id: tried
+    attributes:
+      label: What did you try?
+      multiple: true
+      options:
+        - The online demo
+        - The app on my computer (lobcp serve)
+        - Live mode
+        - Analysing my own data
+        - The code or the research scripts
+    validations:
+      required: true
+  - type: textarea
+    id: clear
+    attributes:
+      label: What was clear or useful?
+  - type: textarea
+    id: confusing
+    attributes:
+      label: What was confusing or broken?
+  - type: dropdown
+    id: use
+    attributes:
+      label: Would you use something like this?
+      options:
+        - "Yes"
+        - Maybe
+        - "No"
+  - type: input
+    id: background
+    attributes:
+      label: Your background (optional)
+      description: For example student, quant, trader or developer.

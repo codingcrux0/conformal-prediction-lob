@@ -1,0 +1,94 @@
+import json
+from dataclasses import replace
+
+import numpy as np
+import pytest
+
+from lobcp.data.synthetic import generate, make_scenario
+from lobcp.live import (
+    LiveEngine,
+    SavedModel,
+    build_live_model,
+    infer_tick_from_levels,
+    load_live_model,
+    model_to_dict,
+    save_live_model,
+)
+from lobcp.models import make_model
+from lobcp.stream import StreamConfig
+
+FAST = replace(StreamConfig(), n_perm=200)  # cheaper KS thresholds; same logic
+
+
+def sides(book):
+    names = ("bid_px", "bid_sz", "ask_px", "ask_sz")
+    return [book[[f"{s}_{i}" for i in range(1, 6)]].to_numpy() for s in names]
+
+
+def test_saved_model_predicts_like_the_trained_one():
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(800, 6))
+    y = (X[:, 0] > 0.3).astype(int) + (X[:, 1] > 0).astype(int)
+    model = make_model("lightgbm").fit(X, y)
+    saved = SavedModel(json.loads(json.dumps(model_to_dict(model))))
+    np.testing.assert_allclose(saved.predict_proba(X[:50]), model.predict_proba(X[:50]), atol=1e-9)
+
+
+@pytest.fixture(scope="module")
+def replay():
+    """A harmful shift at step 9,000, replayed snapshot by snapshot through the live engine."""
+    book = generate(make_scenario("concept_only", n_steps=17_000), seed=3)
+    cut = {"concept_only": 9_000}
+    eng = LiveEngine(tick=0.01, cfg=FAST, background=False, warmup=(3000, 1000))
+    seen = {}
+    bp, bs, ap, as_ = sides(book)
+    for t in range(len(book)):
+        eng.step(bp[t], bs[t], ap[t], as_[t])
+        if t in (4000, 8999, 16999):
+            seen[t] = eng.snapshot()
+        if t == 6000:  # no label may exist before it has matured (h steps after its forecast)
+            seen["unmatured"] = eng.y[eng._i(t - eng.cfg.h + 1) : eng._i(t + 1)].copy()
+    return eng, seen, cut
+
+
+def test_live_engine_learns_then_forecasts(replay):
+    eng, seen, _ = replay
+    assert seen[4000]["learning"] or seen[4000]["model"] == "Learned from this stream"
+    calm = seen[8999]
+    assert not calm["learning"] and calm["matured"] > 3000
+    assert 0.85 <= calm["coverage"] <= 0.95
+    assert calm["forecast"]["probs"] and abs(sum(calm["forecast"]["probs"]) - 1) < 1e-6
+    json.dumps(seen[16999])  # the page receives this as JSON
+
+
+def test_live_engine_never_sees_unmatured_labels(replay):
+    _, seen, _ = replay
+    assert (seen["unmatured"] == -1).all()
+
+
+def test_live_engine_reacts_to_a_harmful_shift(replay):
+    eng, seen, cut = replay
+    shift_s = cut["concept_only"] * 0.1
+    after = [e for e in eng.events if e["s"] >= shift_s]
+    assert any(e["type"] == "alarm_perf" for e in after)
+    assert any(e["type"] in ("refit_new", "switch") for e in after)
+    assert seen[16999]["coverage"] > 0.85  # the promise survives the shift on average
+
+
+def test_shipped_model_round_trip(tmp_path):
+    book = generate(make_scenario("null", n_steps=9000), seed=5)
+    book["time"] = np.arange(len(book))  # stand-in for recorded timestamps
+    art = build_live_model(book, "testusdt", FAST, n_train=5000, n_cal=2000)
+    save_live_model(art, tmp_path / "testusdt.json.gz")
+    loaded = load_live_model("testusdt", tmp_path)
+    eng = LiveEngine.from_saved(loaded, background=False)
+    bp, bs, ap, as_ = sides(book)
+    for t in range(300):
+        eng.step(bp[t], bs[t], ap[t], as_[t])
+    s = eng.snapshot()
+    assert not s["learning"] and s["forecast"] is not None and s["model"].startswith("Shipped model")
+    assert load_live_model("nosuchusdt", tmp_path) is None
+
+
+def test_tick_from_one_snapshot():
+    assert infer_tick_from_levels(np.array([100.01, 100.0, 99.99, 100.03, 100.05])) == pytest.approx(0.01)

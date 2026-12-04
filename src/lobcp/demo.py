@@ -1,9 +1,9 @@
-"""Build the data behind the web app: one synthetic market, four policies, small JSON.
+"""Build the data behind the web app: one market, four policies, small JSON.
 
-``build_payload`` runs the policies and returns plain dicts of rolling accuracy, rolling
-coverage, cumulative quote-pull value, event markers and a summary table. The app ships
-with seed-0 results for every scenario (``lobcp build-demo`` regenerates them) and can
-rebuild any seed on request.
+``payload_from_prepared`` runs the policies and returns plain dicts of rolling accuracy,
+rolling coverage, cumulative quote-pull value, event markers and a summary table. The app
+ships with seed-0 results for every simulated scenario (``lobcp build-demo`` regenerates
+them) and can rebuild any seed, or analyse an uploaded order book, on request.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
+    from .experiment import Prepared
     from .stream import StreamResult
 
 # The simulation modules (scikit-learn, LightGBM, ...) are imported inside the functions that
@@ -65,8 +66,8 @@ SCENARIOS = {
         "story": ("Nothing changes. A good system stays quiet: few false alarms and no needless retraining."),
     },
 }
-STRIDE = 50  # one chart point every 5 s
-ROLL = 600  # rolling window: 1 minute
+STRIDE_SECONDS = 5  # one chart point every 5 s
+ROLL_SECONDS = 60  # rolling window: 1 minute
 
 
 def _minutes(idx: np.ndarray, start: int, step_seconds: float) -> list[float]:
@@ -99,30 +100,43 @@ def _clean(d: dict) -> dict:
     }
 
 
-def build_payload(scenario: str, seed: int = 0, policies: tuple[str, ...] = POLICY_ORDER) -> dict:
-    """Run ``policies`` on one synthetic scenario and package the results for the app."""
-    from .experiment import prepare_synthetic
+def payload_from_prepared(
+    P: Prepared,
+    title: str,
+    story: str,
+    meta: dict | None = None,
+    policies: tuple[str, ...] = POLICY_ORDER,
+    seed: int = 0,
+) -> dict:
+    """Run ``policies`` on a prepared stream and package the results for the app.
+
+    Shared by the simulations, the real-market replays and user-uploaded data, so all
+    three are drawn by the same charts. ``P.shifts`` labels may be display text."""
     from .metrics import quote_value_steps, rolling, summarize
     from .stream import POLICIES, StreamConfig, run_stream
 
     cfg = StreamConfig()
-    P = prepare_synthetic(scenario, seed, cfg)
     results = {
         name: run_stream(P.X, P.y, POLICIES[name], cfg, P.train, P.cal, P.start, seed=seed)
         for name in policies
     }
     start, end = P.start, next(iter(results.values())).end
     idx = np.arange(start, end)
-    sample = idx[ROLL - 1 :: STRIDE]
+    stride = max(1, round(STRIDE_SECONDS / P.step_seconds))
+    roll = max(2, round(ROLL_SECONDS / P.step_seconds))
+    if len(idx) < roll + stride:
+        raise ValueError("the live part of the stream is too short to chart")
+    sample = idx[roll - 1 :: stride]
     pol: dict[str, dict] = {}
     for name, res in results.items():
         correct = (res.pred[idx] == P.y[idx]).astype(float)
         covered = res.sets[idx, P.y[idx]].astype(float)
         v_sets, _ = quote_value_steps(res, idx, P.move, P.half_spread)
-        acc, cov = rolling(correct, ROLL), rolling(covered, ROLL)
+        acc, cov = rolling(correct, roll), rolling(covered, roll)
         cum = np.cumsum(v_sets)
         take = sample - start
-        summary = summarize(res, P.shifts, P.step_seconds, during=1500, alpha=cfg.alpha, econ=P.econ)
+        during = max(1, round(150 / P.step_seconds))  # "during a shift" = its first 2.5 minutes
+        summary = summarize(res, P.shifts, P.step_seconds, during=during, alpha=cfg.alpha, econ=P.econ)
         pol[name] = {
             "label": LABELS[name],
             "accuracy": [round(float(acc[i]), 4) for i in take],
@@ -132,15 +146,25 @@ def build_payload(scenario: str, seed: int = 0, policies: tuple[str, ...] = POLI
             "summary": _clean(summary),
         }
     return {
-        "scenario": scenario,
+        **(meta or {}),
         "seed": seed,
-        "title": SCENARIOS[scenario]["title"],
-        "story": SCENARIOS[scenario]["story"],
+        "title": title,
+        "story": story,
         "target_coverage": 1 - cfg.alpha,
         "x": _minutes(sample, start, P.step_seconds),
         "shifts": [{"t": round((s - start) * P.step_seconds / 60, 3), "label": n} for s, n in P.shifts],
         "policies": pol,
     }
+
+
+def build_payload(scenario: str, seed: int = 0, policies: tuple[str, ...] = POLICY_ORDER) -> dict:
+    """Run ``policies`` on one synthetic scenario and package the results for the app."""
+    from .experiment import prepare_synthetic
+    from .stream import StreamConfig
+
+    P = prepare_synthetic(scenario, seed, StreamConfig())
+    info = SCENARIOS[scenario]
+    return payload_from_prepared(P, info["title"], info["story"], {"scenario": scenario}, policies, seed)
 
 
 def build_demo(out_dir: Path = DATA_DIR, seed: int = 0, jobs: int = 5) -> list[Path]:

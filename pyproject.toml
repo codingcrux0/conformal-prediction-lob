@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lobcp"
-version = "0.2.0"
-description = "Shift-type-aware, conformally calibrated limit order book forecasting"
+version = "0.3.0"
+description = "Order book forecasting that knows when it stops working: calibrated, shift-aware, live"
 requires-python = ">=3.10"
 readme = "README.md"
 license = "MIT"
@@ -21,6 +21,8 @@ dependencies = [
   "scipy>=1.11",
   "scikit-learn>=1.4",
   "lightgbm>=4.3",
+  "websockets>=12.0",  # live mode and the recorder: Binance's public order book stream
+  "certifi>=2024.2",
 ]
 
 [project.scripts]
@@ -28,17 +30,18 @@ lobcp = "lobcp.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/codingcrux0/conformal-prediction-lob"
+Demo = "https://codingcrux0.github.io/conformal-prediction-lob/"
+Issues = "https://github.com/codingcrux0/conformal-prediction-lob/issues"
 
 [project.optional-dependencies]
 research = ["matplotlib>=3.8", "pyyaml>=6.0"]  # figures and the real-data runner
-collect = ["websockets>=12.0", "certifi>=2024.2"]
 dev = ["pytest>=8.0", "ruff>=0.5", "pip-audit>=2.7"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-lobcp = ["web/*", "web/data/*.json"]
+lobcp = ["web/*", "web/data/*.json", "live_models/*.json.gz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

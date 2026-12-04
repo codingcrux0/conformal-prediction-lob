@@ -20,9 +20,9 @@ def server():
     jobs.pool.shutdown(wait=False, cancel_futures=True)
 
 
-def request(port, method, path):
+def request(port, method, path, body=None):
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    conn.request(method, path)  # path is sent as is: no client-side normalisation
+    conn.request(method, path, body=body)  # path is sent as is: no client-side normalisation
     resp = conn.getresponse()
     return resp.status, resp.read()
 
@@ -71,3 +71,40 @@ def test_build_payload_schema():
     assert len(s["accuracy"]) == len(s["coverage"]) == len(s["value"]) == n
     assert 0.8 < s["summary"]["all.coverage"] < 0.97
     json.dumps(d, allow_nan=False)  # strict JSON: a NaN would break the browser
+
+
+def test_shipped_real_market_data_is_consistent():
+    index = json.loads((DATA_DIR / "real_index.json").read_text())
+    for w in index:
+        d = json.loads((DATA_DIR / f"real_{w['id']}.json").read_text())
+        assert d["scenario"] == "real" and len(d["x"]) > 100
+        assert set(d["policies"]) == {"regime_bank", "shift_aware", "ks_retrain", "static"}
+        assert (w["kind"] == "event") == bool(d["shifts"])
+
+
+def test_sample_csv_download(server):
+    status, body = request(server, "GET", "/api/sample.csv")
+    assert status == 200 and body.startswith(b"ts,bid_px_1")
+
+
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        ("/api/analyze", b"price,size\n1,2\n"),  # wrong columns: refused at once
+        ("/api/analyze?step=-1", b"x"),
+        ("/api/analyze?step=abc", b"x"),
+        ("/api/analyze", b""),
+    ],
+)
+def test_analyze_endpoint_validates_input(server, path, body):
+    assert request(server, "POST", path, body)[0] in (400, 413)
+
+
+def test_live_endpoints_validate_and_report(server):
+    assert request(server, "POST", "/api/live/start?symbol=../../etc")[0] == 400
+    assert request(server, "POST", "/api/live/start?symbol=fakeusdt")[0] == 400
+    status, body = request(server, "GET", "/api/live/state")
+    assert status == 200 and json.loads(body)["status"] == "stopped"
+    assert request(server, "GET", "/api/live/state?since=x")[0] == 400
+    status, body = request(server, "GET", "/api/status")
+    assert "btcusdt" in json.loads(body)["symbols"]

@@ -1,0 +1,115 @@
+"""Build the app's Real market page from recorded Binance books.
+
+    python scripts/build_real_demo.py            # every scheduled event recorded so far + 1 calm window
+    python scripts/build_real_demo.py --calm 2   # two calm windows
+
+Windows follow configs/events.yaml (train 60 min, calibrate 20, then 20 min before and 60
+min after the event). Writes src/lobcp/web/data/real_<id>.json and real_index.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+import pandas as pd
+import yaml
+
+from lobcp.data.binance import load_book
+from lobcp.demo import DATA_DIR, payload_from_prepared
+from lobcp.realdata import prepare_window, recorded_range, utc, window_bounds
+from lobcp.stream import StreamConfig
+
+STORIES = {
+    "NFP": "The US jobs report (non-farm payrolls) came out at {t}. Macro news like this often "
+    "changes how the order book behaves for a while.",
+    "FOMC": "The US Federal Reserve announced its interest-rate decision at {t}.",
+    "CPI": "US consumer price inflation (CPI) was published at {t}.",
+}
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def calm_candidates(root, symbol, first, last, busy, rules, n):
+    """Calm window centres with the fewest feed gaps, at least 3 h away from any event."""
+    book = load_book(root, symbol, first, last, levels=1)  # read once, slice per candidate
+    times = book["time"].astype("int64").to_numpy()
+    gap = book["gap"].to_numpy()
+    out = []
+    for c in pd.date_range(first.ceil("30min"), last, freq="30min"):
+        start, end = window_bounds(c, rules)
+        if start < first or end > last or any(abs(c - b) < pd.Timedelta(hours=3) for b in busy):
+            continue
+        lo, hi = times.searchsorted([start.value, end.value])
+        share = float(gap[lo:hi].mean()) if hi > lo else 1.0
+        if share <= rules["window"]["max_gap_share"]:
+            out.append((share, c))
+    chosen = []
+    for _, c in sorted(out, key=lambda g: g[0]):
+        if all(abs(c - o) >= pd.Timedelta(hours=3) for o in chosen):
+            chosen.append(c)
+        if len(chosen) == n:
+            break
+    return chosen
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", type=Path, default=Path("data/raw"))
+    ap.add_argument("--rules", type=Path, default=Path("configs/events.yaml"))
+    ap.add_argument("--calm", type=int, default=1)
+    a = ap.parse_args()
+    rules = yaml.safe_load(a.rules.read_text())
+    symbol = rules["symbol"]
+    cfg = StreamConfig(h=rules["horizon_steps"])
+    first, last = recorded_range(a.root, symbol)
+    scheduled = [(utc(e["time"]), e["name"]) for e in rules["scheduled"]]
+    windows = []
+    for t, name in scheduled:
+        start, end = window_bounds(t, rules)
+        if first <= start and end <= last:
+            key = next((k for k in STORIES if k in name), None)
+            story = STORIES[key].format(t=f"{t:%H:%M} UTC") if key else f"{name} at {t:%H:%M} UTC."
+            windows.append((t, name, story, name))
+    for c in calm_candidates(a.root, symbol, first, last, [t for t, _ in scheduled], rules, a.calm):
+        windows.append(
+            (
+                c,
+                f"A calm stretch, {c:%-d %b %H:%M} UTC",
+                "No scheduled news. A good system stays quiet here: few alarms and no needless retraining.",
+                None,
+            )
+        )
+
+    index = []
+    for center, title, story, label in windows:
+        start, end = window_bounds(center, rules)
+        P = prepare_window(a.root, symbol, center, rules, cfg, label)
+        if isinstance(P, str):
+            print(f"{title}: skipped ({P})")
+            continue
+        when = f"{start:%-d %b %Y, %H:%M}–{end:%H:%M} UTC"
+        full = (
+            f"{symbol.upper()} on Binance, {when}. {story} "
+            "Trained on the first hour, calibrated on the next 20 minutes, then replayed."
+        )
+        payload = payload_from_prepared(
+            P, title, full, {"scenario": "real", "symbol": symbol, "center": str(center)}
+        )
+        rid = slug(f"{center:%Y%m%d-%H%M}-{title}")[:60]
+        (DATA_DIR / f"real_{rid}.json").write_text(
+            json.dumps(payload, separators=(",", ":"), allow_nan=False)
+        )
+        index.append({"id": rid, "title": title, "kind": "event" if label else "calm", "center": str(center)})
+        print(f"{title}: ok -> real_{rid}.json")
+    index.sort(key=lambda w: w["center"])
+    (DATA_DIR / "real_index.json").write_text(json.dumps(index, indent=1))
+    print(f"{len(index)} window(s) in real_index.json")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,11 +1,16 @@
 """Local web server for the demo app. Standard library only; binds to localhost by default.
 
 Routes
-    /                      the app (static files from ``lobcp/web``)
-    /api/status            {"live": true}: tells the page it can run new seeds
-    POST /api/run          start a run: ?scenario=both&seed=3 (one at a time)
-    /api/job               state of the current run: idle | running | done | error
-    /api/result            the finished run's JSON
+    /                        the app (static files from ``lobcp/web``)
+    /api/status              {"live": true}: tells the page the server features are available
+    POST /api/run            simulate: ?scenario=both&seed=3 (one job at a time)
+    POST /api/analyze        analyse an uploaded CSV order book (body = the file): ?step=0.1
+    /api/sample.csv          an example CSV to try the upload with
+    /api/job                 state of the current job: idle | running | done | error
+    /api/result              the finished job's JSON
+    POST /api/live/start     stream a Binance market: ?symbol=btcusdt (one at a time)
+    /api/live/state          the live engine's state: ?since=<chart points already shown>
+    POST /api/live/stop      stop streaming
 """
 
 from __future__ import annotations
@@ -21,36 +26,50 @@ from urllib.parse import parse_qs, urlparse
 
 from .demo import SCENARIOS, WEB_DIR, build_payload
 
+MAX_UPLOAD = 150 * 2**20
+
 MAX_SEED = 10_000
 
 
+def _analyze(data: bytes, step: float | None) -> dict:
+    from .analyze import analyze_csv
+
+    return analyze_csv(data, step)
+
+
 class _Jobs:
-    """Runs at most one simulation at a time in a separate process (keeps the page responsive)."""
+    """Runs at most one job (simulation or analysis) at a time in a separate process, which
+    keeps the page responsive."""
 
     def __init__(self) -> None:
         self.pool = ProcessPoolExecutor(max_workers=1)
         self.future: Future | None = None
-        self.key: tuple[str, int] | None = None
+        self.info: dict = {}
         self.lock = threading.Lock()
 
-    def start(self, scenario: str, seed: int) -> bool:
+    def submit(self, info: dict, fn, *args) -> bool:
         with self.lock:
             if self.future is not None and not self.future.done():
                 return False
-            self.key = (scenario, seed)
-            self.future = self.pool.submit(build_payload, scenario, seed)
+            self.info = info
+            self.future = self.pool.submit(fn, *args)
             return True
+
+    def start(self, scenario: str, seed: int) -> bool:
+        return self.submit(
+            {"kind": "simulation", "scenario": scenario, "seed": seed}, build_payload, scenario, seed
+        )
 
     def state(self) -> dict:
         with self.lock:
             if self.future is None:
                 return {"state": "idle"}
-            scenario, seed = self.key
-            base = {"scenario": scenario, "seed": seed}
             if not self.future.done():
-                return {**base, "state": "running"}
+                return {**self.info, "state": "running"}
             err = self.future.exception()
-            return {**base, "state": "error", "error": str(err)} if err else {**base, "state": "done"}
+            return (
+                {**self.info, "state": "error", "error": str(err)} if err else {**self.info, "state": "done"}
+            )
 
     def result(self) -> dict | None:
         with self.lock:
@@ -59,8 +78,39 @@ class _Jobs:
             return self.future.result()
 
 
-def make_handler(web_dir: Path, jobs: _Jobs):
+class _Live:
+    """At most one live market at a time."""
+
+    def __init__(self) -> None:
+        self.runner = None
+        self.lock = threading.Lock()
+
+    def start(self, symbol: str) -> dict:
+        from .live import LiveRunner
+
+        with self.lock:
+            if self.runner is not None and self.runner.symbol == symbol and not self.runner._stop.is_set():
+                return self.runner.state()
+            if self.runner is not None:
+                self.runner.stop()
+            self.runner = LiveRunner(symbol).start()
+            return self.runner.state()
+
+    def stop(self) -> None:
+        with self.lock:
+            if self.runner is not None:
+                self.runner.stop()
+                self.runner = None
+
+    def state(self, since: int) -> dict:
+        with self.lock:
+            runner = self.runner
+        return runner.state(since) if runner else {"status": "stopped"}
+
+
+def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
     root = web_dir.resolve()
+    live = live or _Live()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "lobcp"
@@ -69,9 +119,11 @@ def make_handler(web_dir: Path, jobs: _Jobs):
             if self.path.startswith("/api/"):
                 super().log_message(fmt, *args)
 
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -84,7 +136,32 @@ def make_handler(web_dir: Path, jobs: _Jobs):
         def do_GET(self):
             url = urlparse(self.path)
             if url.path == "/api/status":
-                return self._json({"live": True, "scenarios": list(SCENARIOS)})
+                from .live import SYMBOLS, load_live_model
+
+                shipped = [s for s in SYMBOLS if load_live_model(s) is not None]
+                return self._json(
+                    {
+                        "live": True,
+                        "scenarios": list(SCENARIOS),
+                        "symbols": list(SYMBOLS),
+                        "shipped_models": shipped,
+                    }
+                )
+            if url.path == "/api/live/state":
+                try:
+                    since = max(int(parse_qs(url.query).get("since", ["0"])[0]), 0)
+                except ValueError:
+                    return self._json({"error": "since must be an integer"}, 400)
+                return self._json(live.state(since))
+            if url.path == "/api/sample.csv":
+                from .analyze import sample_csv
+
+                return self._send(
+                    200,
+                    sample_csv().encode(),
+                    "text/csv; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="lobcp-sample-book.csv"'},
+                )
             if url.path == "/api/job":
                 return self._json(jobs.state())
             if url.path == "/api/result":
@@ -101,9 +178,24 @@ def make_handler(web_dir: Path, jobs: _Jobs):
 
         def do_POST(self):
             url = urlparse(self.path)
-            if url.path != "/api/run":
-                return self._json({"error": "not found"}, 404)
             q = parse_qs(url.query)
+            if url.path == "/api/run":
+                return self._run(q)
+            if url.path == "/api/analyze":
+                return self._analyze(q)
+            if url.path == "/api/live/start":
+                from .live import SYMBOLS
+
+                symbol = q.get("symbol", [""])[0].lower()
+                if symbol not in SYMBOLS:
+                    return self._json({"error": f"symbol must be one of {list(SYMBOLS)}"}, 400)
+                return self._json(live.start(symbol))
+            if url.path == "/api/live/stop":
+                live.stop()
+                return self._json({"status": "stopped"})
+            return self._json({"error": "not found"}, 404)
+
+        def _run(self, q):
             scenario = q.get("scenario", [""])[0]
             try:
                 seed = int(q.get("seed", ["0"])[0])
@@ -116,20 +208,41 @@ def make_handler(web_dir: Path, jobs: _Jobs):
             started = jobs.start(scenario, seed)
             return self._json({"started": started, **jobs.state()}, 202 if started else 409)
 
+        def _analyze(self, q):
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                step = float(q["step"][0]) if q.get("step", [""])[0] else None
+            except ValueError:
+                return self._json({"error": "bad Content-Length or step"}, 400)
+            if step is not None and not 0 < step <= 3600:
+                return self._json({"error": "step must be between 0 and 3600 seconds"}, 400)
+            if not 0 < length <= MAX_UPLOAD:
+                return self._json({"error": f"upload a CSV file of at most {MAX_UPLOAD // 2**20} MB"}, 413)
+            data = self.rfile.read(length)
+            from .analyze import BookError, read_book_csv
+
+            try:  # check the file now, so mistakes are reported at once, not after a minute
+                read_book_csv(data)
+            except BookError as e:
+                return self._json({"error": str(e)}, 400)
+            started = jobs.submit({"kind": "analysis"}, _analyze, data, step)
+            return self._json({"started": started, **jobs.state()}, 202 if started else 409)
+
     return Handler
 
 
-def serve(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True) -> None:
-    jobs = _Jobs()
-    httpd = ThreadingHTTPServer((host, port), make_handler(WEB_DIR, jobs))
+def serve(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True, page: str = "") -> None:
+    jobs, live = _Jobs(), _Live()
+    httpd = ThreadingHTTPServer((host, port), make_handler(WEB_DIR, jobs, live))
     url = f"http://{host}:{httpd.server_address[1]}/"
     print(f"lobcp is running at {url}  (press Ctrl+C to stop)", flush=True)
     if open_browser:
-        threading.Timer(0.4, webbrowser.open, args=(url,)).start()
+        threading.Timer(0.4, webbrowser.open, args=(url + page,)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:
         httpd.server_close()
+        live.stop()
         jobs.pool.shutdown(wait=False, cancel_futures=True)

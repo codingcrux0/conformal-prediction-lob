@@ -5,8 +5,8 @@ checking, understanding, and presenting**. Every task below is small, has exact 
 and a "done when" line. Tick the box in this file in your pull request when you finish.
 
 Everyone first (30 minutes):
-- [ ] Set up: `python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,research,collect]"`
-- [ ] Run `pytest` (all green), `lobcp serve` (the app opens in your browser) and `python scripts/run_mvp.py` (prints a demo, saves a figure).
+- [ ] Set up: `python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,research]"`
+- [ ] Run `pytest` (all green), `lobcp serve` (the app opens in your browser; try all four views) and `python scripts/run_mvp.py` (prints a demo, saves a figure).
 - [ ] Read [`LEARN.md`](LEARN.md) sections 1 to 3 and the part about your own modules.
 
 ---
@@ -23,8 +23,8 @@ Owns: `models.py`, `features.py`, `online.py`, `scripts/bench_latency.py`, READM
       figure + one sentence ("imbalance features carry the signal") is in `reports/`.
 - [ ] **A3. Latency.** Run `python scripts/bench_latency.py` on your laptop and on one
       teammate's. *Done when* both P99 numbers are in the README results table.
-- [ ] **A4. Story and demo.** Rehearse the 3-minute demo: `run_mvp.py` output, then
-      `reports/figures/mvp_timeline.png`, then `policies_both.png`.
+- [ ] **A4. Story and demo.** Rehearse [`DEMO.md`](DEMO.md) out loud three times with the
+      live app (Live, Real market, Simulations), including the backup plan and the questions.
 
 ## Sarvesh Shrirao — data collection and the real-data pipeline
 
@@ -32,8 +32,8 @@ Owns: `scripts/collect_binance.py`, `src/lobcp/data/binance.py`, `scripts/run_re
 `configs/events.yaml`.
 
 - [ ] **S1. Start your collector TODAY and keep it running until 11 Dec.**
-      `caffeinate -i python scripts/collect_binance.py --symbols btcusdt ethusdt solusdt`
-      (macOS; on Windows/Linux drop `caffeinate -i` and disable sleep in power settings).
+      `caffeinate -dims python scripts/collect_binance.py --symbols btcusdt ethusdt solusdt`
+      (macOS; on Windows/Linux drop `caffeinate -dims` and disable sleep in power settings).
       Laptop plugged in, lid open. Aditya's laptop runs the second, redundant collector.
       *Done when* `data/raw/<your machine>/btcusdt/` gains a file every hour.
 - [ ] **S2. Daily health check (2 minutes).** `tail data/collector.log` and
@@ -47,7 +47,9 @@ Owns: `scripts/collect_binance.py`, `src/lobcp/data/binance.py`, `scripts/run_re
 - [ ] **S5. First real run.** After NFP (4 Dec), merge both machines' folders under
       `data/raw/` and run `python scripts/run_real.py --calm 4`. *Done when*
       `results/real/summary.md` exists and you can say which windows were skipped and why
-      (see `results/real/windows.csv`).
+      (see `results/real/windows.csv`). Then run `python scripts/build_real_demo.py` so the
+      event appears on the app's Real market page, and open a pull request with the new
+      `src/lobcp/web/data/real_*.json` files.
 
 ## Rushank Bhoir — monitors, conformal layer, evaluation
 

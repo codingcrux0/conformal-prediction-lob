@@ -25,6 +25,7 @@ from lobcp.monitors import (
     calibrate_arl0,
     domain_auc,
     max_ks,
+    mean_uncertainty,
     naive_ks_threshold,
 )
 from lobcp.stream import StreamConfig
@@ -72,18 +73,20 @@ def main() -> None:
 
         model = factory().fit(P.X[P.train], P.y[P.train])
         oof = out_of_fold_proba(factory, P.X[P.train], P.y[P.train], cfg.oof_folds, cfg.embargo)
-        hist = np.r_[lac_scores(oof, P.y[P.train]), lac_scores(model.predict_proba(P.X[P.cal]), P.y[P.cal])]
+        oof_s = lac_scores(oof, P.y[P.train])
+        cal_s = lac_scores(model.predict_proba(P.X[P.cal]), P.y[P.cal])
+        hist = np.r_[oof_s, cal_s]
         mu, sd = float(hist.mean()), float(hist.std())
         H, _ = calibrate_arl0(
             CUSUM.vector_step(mu, sd, cfg.cusum_k),
             np.zeros(200),
             hist,
             cfg.arl0,
-            np.linspace(0.5, 60, 120),
+            np.linspace(0.5, 80, 160),
             cfg.block,
             200,
             rng,
-            mean_jitter=True,
+            mean_sd=mean_uncertainty([oof_s, cal_s], cfg.mean_batch),
         )
         cusum = CUSUM(mu, sd, cfg.cusum_k, H)
         live = lac_scores(model.predict_proba(P.X[P.start : end]), P.y[P.start : end])

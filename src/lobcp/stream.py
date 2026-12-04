@@ -21,7 +21,7 @@ import numpy as np
 
 from .conformal import ACI, Calibrator, DensityRatio, lac_scores, prediction_sets
 from .models import make_model, out_of_fold_proba
-from .monitors import CUSUM, DomainAUCMonitor, KSMonitor, PageHinkley, calibrate_arl0
+from .monitors import CUSUM, DomainAUCMonitor, KSMonitor, PageHinkley, calibrate_arl0, mean_uncertainty
 
 
 class MaturityGate:
@@ -63,6 +63,7 @@ class StreamConfig:
     arl0: float = 50_000  # target average steps between false alarms
     ph_delta: float = 0.005
     oof_folds: int = 5  # time-blocked folds for the out-of-sample error history
+    mean_batch: int = 600  # batch length (1 min) for the uncertainty of the error baseline
     # reactions
     r_fit: int = 2000
     r_cal: int = 600
@@ -163,7 +164,7 @@ class _Engine:
         self.events: list[dict] = []
         self.pending: dict | None = None
         self.aci = ACI(cfg.alpha, cfg.gamma) if policy.conformal == "aci" else None
-        self.cusum_h: float | None = None
+        self.cusum_h = float("nan")
         self.ph_lambda: float | None = None
         self.bank: list[dict] = []  # heads: {"model", "probs"}; probs for every live row
         self.head: dict | None = None
@@ -195,7 +196,7 @@ class _Engine:
             hist_probs, hist_y = np.vstack([oof, cal_probs]), np.r_[y[train], y[cal]]
         else:
             hist_probs, hist_y = cal_probs, y[cal]
-        self._build_monitors(slice(train.start, cal.stop), hist_probs, hist_y)
+        self._build_monitors(slice(train.start, cal.stop), hist_probs, hist_y, n_cal=len(cal_probs))
 
     def _new_model(self):
         return make_model(self.cfg.model, seed=self.seed, **self.model_kwargs)
@@ -262,9 +263,10 @@ class _Engine:
         if self.aci:
             self.aci.reset()
 
-    def _build_monitors(self, ref: slice, hist_probs: np.ndarray, hist_y: np.ndarray) -> None:
+    def _build_monitors(self, ref: slice, hist_probs: np.ndarray, hist_y: np.ndarray, n_cal: int) -> None:
         """Feature monitors use the train+cal features as reference. Performance monitors
-        are standardised and thresholded on the out-of-sample history (``hist_*``)."""
+        are standardised and thresholded on the out-of-sample history (``hist_*``, whose
+        last ``n_cal`` rows are the calibration window)."""
         p, cfg, X = self.p, self.cfg, self.X
         self.ks = self.auc = self.cusum = self.ph = None
         if p.feature_monitor:
@@ -276,18 +278,19 @@ class _Engine:
         scores = lac_scores(hist_probs, hist_y)
         if p.perf_monitor == "cusum":
             mu, sd = float(scores.mean()), float(scores.std())
-            if self.cusum_h is None:  # threshold set once, from the first (longest) history
-                self.cusum_h, _ = calibrate_arl0(
-                    CUSUM.vector_step(mu, sd, cfg.cusum_k),
-                    np.zeros(200),
-                    scores,
-                    cfg.arl0,
-                    np.linspace(0.5, 60, 120),
-                    cfg.block,
-                    200,
-                    self.rng,
-                    mean_jitter=True,
-                )
+            # Recomputed at every rebuild: a refit's history is short, so its baseline is
+            # less certain and its threshold must be higher (a fixed one made alarms cascade).
+            self.cusum_h, _ = calibrate_arl0(
+                CUSUM.vector_step(mu, sd, cfg.cusum_k),
+                np.zeros(200),
+                scores,
+                cfg.arl0,
+                np.linspace(0.5, 80, 160),
+                cfg.block,
+                200,
+                self.rng,
+                mean_sd=mean_uncertainty([scores[:-n_cal], scores[-n_cal:]], cfg.mean_batch),
+            )
             self.cusum = CUSUM(mu, sd, cfg.cusum_k, self.cusum_h)
         if p.perf_monitor == "page_hinkley":
             errs = (hist_probs.argmax(1) != hist_y).astype(float)

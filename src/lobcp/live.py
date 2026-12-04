@@ -1,0 +1,713 @@
+"""Live mode: forecast a real exchange order book as it streams, with the whole system on.
+
+Every 100 ms ``LiveEngine.step`` takes the latest snapshot and, following the same rules as
+the replay engine in ``stream.py`` (policy ``regime_bank``):
+
+1. the label that just matured (the forecast made 1 s ago) updates ACI, the CUSUM error
+   monitor and the running scores;
+2. a finished refit is applied, or a due one is started (in a background thread, so the
+   100 ms loop never waits for training);
+3. every second, stored models are compared on the last 30 s (regime memory) and the KS
+   input monitor runs; an input alarm reweights the calibration data;
+4. the current model predicts and the conformal layer issues an answer set, or abstains.
+
+Markets with a shipped model (``live_models/<symbol>.json.gz``, trained on recorded Binance
+books) forecast from the first seconds. Other markets are learned from the stream first
+(about 14 minutes). ``LiveRunner`` connects to Binance's public market-data stream (no
+account, no key) and feeds the engine.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import gzip
+import json
+import ssl
+import threading
+import time
+from collections import deque
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import replace
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+from .conformal import ACI, Calibrator, DensityRatio, lac_scores
+from .features import theta_balanced, to_class
+from .models import Majority, load_lightgbm, make_model, out_of_fold_proba
+from .monitors import CUSUM, KSMonitor, calibrate_arl0, mean_uncertainty
+from .online import OnlineFeatures
+from .stream import StreamConfig
+
+MODEL_DIR = Path(__file__).parent / "live_models"
+FEED_URL = "wss://data-stream.binance.vision/stream?streams={symbol}@depth20@100ms"
+LEVELS = 5
+STEP_SECONDS = 0.1
+SYMBOLS = ("btcusdt", "ethusdt", "solusdt", "bnbusdt", "xrpusdt", "dogeusdt")
+CLASS_NAMES = ("down", "flat", "up")
+
+
+# ------------------------------------------------------------------ models on disk
+
+
+class SavedModel:
+    """A forecaster loaded from a saved live model (LightGBM text format, no pickle)."""
+
+    def __init__(self, d: dict):
+        self.kind = d["kind"]
+        if self.kind == "majority":
+            self.freq = np.asarray(d["freq"], dtype=float)
+        else:
+            self.booster = load_lightgbm().Booster(model_str=d["booster"])
+            self.classes = np.asarray(d["classes"], dtype=int)
+
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        if self.kind == "majority":
+            return np.tile(self.freq, (len(X), 1))
+        out = np.zeros((len(X), 3))
+        out[:, self.classes] = self.booster.predict(np.asarray(X, dtype=float)).reshape(len(X), -1)
+        return out
+
+
+def model_to_dict(model) -> dict:
+    inner = model.model_
+    if isinstance(inner, Majority):
+        return {"kind": "majority", "freq": inner.freq_.tolist()}
+    return {
+        "kind": "lightgbm",
+        "classes": inner.classes_.tolist(),
+        "booster": inner.booster_.model_to_string(),
+    }
+
+
+def fit_head(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    X_cal: np.ndarray,
+    y_cal: np.ndarray,
+    cfg: StreamConfig,
+    seed: int = 0,
+    model=None,
+    ks_on_cal_only: bool = False,
+) -> dict:
+    """Train (or adopt ``model``), calibrate, and build the monitors exactly as the replay
+    engine does: CUSUM standardised and thresholded on the out-of-fold error history,
+    KS on the train + calibration features (or the calibration rows only, to keep saved
+    models small)."""
+    rng = np.random.default_rng(seed)
+    model = model or make_model(cfg.model, seed=seed).fit(X_train, y_train)
+    cal_scores = lac_scores(model.predict_proba(X_cal), y_cal)
+    oof = out_of_fold_proba(
+        lambda: make_model(cfg.model, seed=seed), X_train, y_train, cfg.oof_folds, cfg.embargo
+    )
+    oof_scores = lac_scores(oof, y_train)
+    hist = np.r_[oof_scores, cal_scores]
+    mu, sd = float(hist.mean()), float(hist.std())
+    H, _ = calibrate_arl0(
+        CUSUM.vector_step(mu, sd, cfg.cusum_k),
+        np.zeros(200),
+        hist,
+        cfg.arl0,
+        np.linspace(0.5, 80, 160),
+        cfg.block,
+        200,
+        rng,
+        mean_sd=mean_uncertainty([oof_scores, cal_scores], cfg.mean_batch),
+    )
+    ref = X_cal if ks_on_cal_only else np.vstack([X_train, X_cal])
+    ks = KSMonitor(ref, cfg.window, cfg.ks_alpha, cfg.n_perm, cfg.ks_persist, rng)
+    return {
+        "model": model,
+        "cal_X": X_cal,
+        "cal_scores": cal_scores,
+        "cusum": (mu, sd, H),
+        "ks_ref": ref,
+        "ks_threshold": ks.threshold,
+    }
+
+
+def build_live_model(book, symbol: str, cfg: StreamConfig, n_train: int, n_cal: int, seed: int = 0) -> dict:
+    """Train a shippable live model on a recorded book (a ``load_book`` frame)."""
+    from .experiment import prepare
+    from .features import infer_tick
+
+    P = prepare(book, cfg, n_train, n_cal, step_seconds=STEP_SECONDS, theta_rule="balanced")
+    head = fit_head(P.X[P.train], P.y[P.train], P.X[P.cal], P.y[P.cal], cfg, seed, ks_on_cal_only=True)
+    times = book["time"] if "time" in book else None
+    r = lambda a: np.asarray(a, dtype=float).round(6).tolist()  # noqa: E731
+    return {
+        "version": 1,
+        "symbol": symbol,
+        "tick": infer_tick(book),
+        "theta": P.theta,
+        "h": cfg.h,
+        "levels": LEVELS,
+        "feature_names": P.feature_names,
+        "trained_from": str(times.iloc[P.train.start]) if times is not None else None,
+        "trained_to": str(times.iloc[P.cal.stop - 1]) if times is not None else None,
+        "model": model_to_dict(head["model"]),
+        "cal_X": r(head["cal_X"]),
+        "cal_scores": r(head["cal_scores"]),
+        "cusum": list(head["cusum"]),
+        "ks_threshold": head["ks_threshold"],
+    }
+
+
+def save_live_model(art: dict, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with gzip.open(path, "wt", compresslevel=9) as f:
+        json.dump(art, f, separators=(",", ":"))
+
+
+def load_live_model(symbol: str, model_dir: Path = MODEL_DIR) -> dict | None:
+    path = model_dir / f"{symbol}.json.gz"
+    if not path.is_file():
+        return None
+    with gzip.open(path, "rt") as f:
+        return json.load(f)
+
+
+# ------------------------------------------------------------------------ engine
+
+
+def _refit_job(X_tr, y_tr, X_cal, y_cal, current, cfg, seed) -> dict:
+    """Champion vs challenger on the newest matured window (runs off the hot path)."""
+    challenger = make_model(cfg.model, seed=seed).fit(X_tr, y_tr)
+    new_score = float(lac_scores(challenger.predict_proba(X_cal), y_cal).mean())
+    old_scores = lac_scores(current.predict_proba(X_cal), y_cal)
+    if new_score < float(old_scores.mean()):
+        return {"kept": "new", "head": fit_head(X_tr, y_tr, X_cal, y_cal, cfg, seed, model=challenger)}
+    return {"kept": "old", "cal_X": X_cal, "cal_scores": old_scores}
+
+
+class LiveEngine:
+    """The full system on a stream of snapshots, one ``step`` per 100 ms."""
+
+    def __init__(
+        self,
+        tick: float,
+        theta: float | None = None,
+        cfg: StreamConfig | None = None,
+        levels: int = LEVELS,
+        seed: int = 0,
+        capacity: int = 72_000,
+        background: bool = True,
+        warmup: tuple[int, int] = (5800, 1990),
+    ):
+        self.cfg = cfg or StreamConfig()
+        self.tick, self.theta, self.seed = tick, theta, seed
+        self.warmup = warmup
+        self.feats = OnlineFeatures(levels, self.cfg.h, tick)
+        self.C = capacity
+        F = levels + 6
+        self.X = np.full((capacity, F), np.nan)
+        self.mid = np.full(capacity, np.nan)
+        self.half_spread = np.full(capacity, np.nan)
+        self.move = np.full(capacity, np.nan)
+        self.y = np.full(capacity, -1, dtype=np.int64)
+        self.probs = np.full((capacity, 3), np.nan)
+        self.sets = np.zeros((capacity, 3), dtype=bool)
+        self.abstain = np.zeros(capacity, dtype=bool)
+        self.predicted = np.zeros(capacity, dtype=bool)
+        self.base = self.t = 0
+        self.first_valid: int | None = None
+        self.heads: list[dict] = []
+        self.head: dict | None = None
+        self.calib: Calibrator | None = None
+        self.cal_X = self.cal_scores = None
+        self.dr: DensityRatio | None = None
+        self.ess_ok = True
+        self.aci = ACI(self.cfg.alpha, self.cfg.gamma)
+        self.cusum: CUSUM | None = None
+        self.ks: KSMonitor | None = None
+        self.pending: dict | None = None
+        self.job: tuple[Future, dict] | None = None
+        self.pool = ThreadPoolExecutor(max_workers=1) if background else None
+        self.last_switch = self.last_perf_alarm = -(10**9)
+        self.events: deque[dict] = deque(maxlen=200)
+        self.current: dict | None = None
+        # running scores over every matured forecast, and over the last minute
+        self.n = self.n_cov = self.n_correct = self.n_abst = self.n_commit = self.n_commit_ok = 0
+        self.value = 0.0
+        self.recent: deque[tuple[bool, bool, bool]] = deque(maxlen=round(60 / STEP_SECONDS))
+        self.series: deque[dict] = deque(maxlen=3600)
+        self.series_count = 0
+
+    @classmethod
+    def from_saved(cls, art: dict, **kw) -> LiveEngine:
+        cfg = replace(StreamConfig(), h=art["h"])
+        eng = cls(art["tick"], art["theta"], cfg, levels=art["levels"], **kw)
+        cal_X = np.asarray(art["cal_X"], dtype=float)
+        head = {
+            "model": SavedModel(art["model"]),
+            "cal_X": cal_X,
+            "cal_scores": np.asarray(art["cal_scores"], dtype=float),
+            "cusum": tuple(art["cusum"]),
+            "ks_ref": cal_X,
+            "ks_threshold": art["ks_threshold"],
+        }
+        try:
+            trained = datetime.fromisoformat(art["trained_to"]).strftime("%-d %b %Y")
+        except (KeyError, TypeError, ValueError):
+            trained = None
+        eng._adopt(head, 0, f"Shipped model (trained {trained})" if trained else "Shipped model")
+        eng.events.clear()
+        return eng
+
+    # ---------------------------------------------------------------- indexing
+    def _i(self, t: int) -> int:
+        return t - self.base
+
+    def _rows(self, a: int, b: int) -> slice:
+        if a < self.base:
+            raise IndexError("window is older than the buffer")
+        return slice(a - self.base, b - self.base)
+
+    def _compact(self) -> None:
+        keep = self.C // 2
+        drop = self.C - keep
+        for name in ("X", "mid", "half_spread", "move", "y", "probs", "sets", "abstain", "predicted"):
+            arr = getattr(self, name)
+            arr[:keep] = arr[drop:]
+            arr[keep:] = {"y": -1, "sets": False, "abstain": False, "predicted": False}.get(name, np.nan)
+        self.base += drop
+
+    def _event(self, t: int, kind: str, text: str, **extra) -> None:
+        stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
+        self.events.append(
+            {"s": round(t * STEP_SECONDS, 1), "utc": stamp, "type": kind, "text": text, **extra}
+        )
+
+    # -------------------------------------------------------------------- step
+    def step(self, bid_px, bid_sz, ask_px, ask_sz) -> None:
+        cfg = self.cfg
+        if self.t - self.base >= self.C:
+            self._compact()
+        t, i = self.t, self._i(self.t)
+        x = self.feats.update(bid_px, bid_sz, ask_px, ask_sz)
+        self.X[i] = x
+        self.mid[i] = (float(bid_px[0]) + float(ask_px[0])) / 2
+        self.half_spread[i] = (float(ask_px[0]) - float(bid_px[0])) / self.tick / 2
+        if self.first_valid is None and np.isfinite(x).all():
+            self.first_valid = t
+        if t - cfg.h >= self.base:  # 1. the label of the forecast made h steps ago
+            j = i - cfg.h
+            self.move[j] = (self.mid[i] - self.mid[j]) / self.tick
+            if self.theta is not None:
+                self.y[j] = to_class(self.move[j : j + 1], self.theta)[0]
+                if self.predicted[j]:
+                    self._matured(t - cfg.h)
+        self._poll_job(t)  # 2. reactions
+        if self.pending and t >= self.pending["due"] and self.job is None:
+            self._start_pending(t)
+        if self.head is None:
+            self._maybe_warm_up(t)
+        elif t % cfg.mon_stride == 0:  # 3. regime memory, then the input monitor
+            self._maybe_switch(t)
+            self._check_ks(t)
+        if self.head is not None and np.isfinite(x).all():  # 4. forecast
+            self._predict(t, x)
+        if t % round(1 / STEP_SECONDS) == 0:
+            self._record_point(t)
+        self.t += 1
+
+    def _predict(self, t: int, x: np.ndarray) -> None:
+        i = self._i(t)
+        p = self.head["model"].predict_proba(x[None])[0]
+        w = 1.0 if self.dr is None else float(self.dr(x[None])[0])
+        s = (1.0 - p) <= self.calib.q_hat(self.aci.alpha_t, w)
+        self.probs[i], self.sets[i], self.predicted[i] = p, s, True
+        self.abstain[i] = s.sum() != 1 or not self.ess_ok
+        self.current = {
+            "probs": p.round(4).tolist(),
+            "set": [CLASS_NAMES[c] for c in np.flatnonzero(s)],
+            "abstain": bool(self.abstain[i]),
+        }
+
+    def _matured(self, tp: int) -> None:
+        j = self._i(tp)
+        y, s, p = self.y[j], self.sets[j], self.probs[j]
+        covered, correct, abst = bool(s[y]), bool(p.argmax() == y), bool(self.abstain[j])
+        self.aci.update(not covered)
+        if self.cusum and self.cusum.update(1.0 - p[y]):
+            self.last_perf_alarm = self.t
+            busy = self.job is not None or (self.pending and self.pending["kind"] == "cusum")
+            if not busy:  # one log line per episode; repeats while a refit is on its way are counted
+                self._event(self.t, "alarm_perf", "Error monitor alarm: the model got worse")
+            self._trigger(self.t, "cusum", "refit")
+        only = s.sum() == 1
+        mv, hs = self.move[j], self.half_spread[j]
+        self.value += (mv - hs) if only and s[2] else (-mv - hs) if only and s[0] else 0.0
+        self.n += 1
+        self.n_cov += covered
+        self.n_correct += correct
+        self.n_abst += abst
+        if not abst:
+            self.n_commit += 1
+            self.n_commit_ok += correct
+        self.recent.append((covered, correct, abst))
+
+    # --------------------------------------------------------------- reactions
+    def _trigger(self, t: int, kind: str, action: str) -> None:
+        if self.pending and not (action == "refit" and self.pending["action"] == "recal"):
+            return
+        delay = self.cfg.refit_delay if action == "refit" else self.cfg.r_cal + self.cfg.h
+        self.pending = {"trigger": t, "due": t + delay, "kind": kind, "action": action}
+
+    def _submit(self, fn, *args, meta: dict) -> None:
+        if self.pool is None:  # tests: run inline
+            fut: Future = Future()
+            try:
+                fut.set_result(fn(*args))
+            except Exception as e:  # noqa: BLE001 - surfaced as an event below
+                fut.set_exception(e)
+        else:
+            fut = self.pool.submit(fn, *args)
+        self.job = (fut, meta)
+
+    def _start_pending(self, t: int) -> None:
+        job, cfg = self.pending, self.cfg
+        self.pending = None
+        if job["action"] == "recal":
+            self._recalibrate(t)
+            self._event(t, "recal", "Refreshed the calibration data")
+            return
+        cal = (t - cfg.h - cfg.r_cal, t - cfg.h)
+        train = (cal[0] - cfg.embargo - cfg.r_fit, cal[0] - cfg.embargo)
+        tr, ca = self._rows(*train), self._rows(*cal)
+        X_tr, y_tr, X_cal, y_cal = self.X[tr].copy(), self.y[tr].copy(), self.X[ca].copy(), self.y[ca].copy()
+        if not (np.isfinite(X_tr).all() and (y_tr >= 0).all() and (y_cal >= 0).all()):
+            return
+        self._event(t, "refit_start", "Retraining on the last 4 minutes")
+        self._submit(
+            _refit_job,
+            X_tr,
+            y_tr,
+            X_cal,
+            y_cal,
+            self.head["model"],
+            cfg,
+            self.seed,
+            meta={"kind": "refit", **job},
+        )
+
+    def _poll_job(self, t: int) -> None:
+        if self.job is None or not self.job[0].done():
+            return
+        fut, meta = self.job
+        self.job = None
+        if fut.exception():
+            self._event(t, "error", f"Training failed: {fut.exception()}")
+            return
+        res = fut.result()
+        if meta["kind"] == "warmup":
+            self._adopt(res, t, "Learned from this stream")
+            return
+        if res["kept"] == "new":
+            self._adopt(res["head"], t, f"Retrained at {datetime.now(timezone.utc):%H:%M} UTC")
+            self._event(t, "refit_new", "Retrained and adopted the new model")
+            return
+        self._set_calibration(res["cal_X"], res["cal_scores"])
+        self.aci.reset()
+        self._event(t, "refit_old", "Retrained, but the old model was still better")
+        if self.last_perf_alarm > meta["trigger"]:  # the alarm kept firing: try again on fresher data
+            trig = self.last_perf_alarm
+            self.pending = {
+                "trigger": trig,
+                "due": trig + self.cfg.refit_delay,
+                "kind": "cusum",
+                "action": "refit",
+            }
+
+    def _maybe_warm_up(self, t: int) -> None:
+        if self.first_valid is None or self.job is not None:
+            return
+        cfg, (n_train, n_cal) = self.cfg, self.warmup
+        train = (self.first_valid, self.first_valid + n_train)
+        cal = (train[1] + cfg.embargo, train[1] + cfg.embargo + n_cal)
+        if t < cal[1] + cfg.h:
+            return
+        if self.theta is None:  # the label definition is fixed once, from the training moves
+            self.theta = theta_balanced(self.move[self._rows(*train)])
+            known = np.isfinite(self.move)
+            self.y[known] = to_class(self.move[known], self.theta)
+        tr, ca = self._rows(*train), self._rows(*cal)
+        self._event(t, "refit_start", "Training the first model on this stream")
+        self._submit(
+            fit_head,
+            self.X[tr].copy(),
+            self.y[tr].copy(),
+            self.X[ca].copy(),
+            self.y[ca].copy(),
+            cfg,
+            self.seed,
+            meta={"kind": "warmup"},
+        )
+
+    def warmup_progress(self) -> float:
+        if self.head is not None:
+            return 1.0
+        if self.first_valid is None:
+            return 0.0
+        need = sum(self.warmup) + self.cfg.embargo + self.cfg.h
+        return min((self.t - self.first_valid) / need, 0.99)
+
+    def _adopt(self, head: dict, t: int, name: str) -> None:
+        cfg = self.cfg
+        head = {**head, "name": name, "born": t}
+        self.heads.append(head)
+        if len(self.heads) > cfg.bank_max:  # forget the oldest stored model (never the new one)
+            self.heads.pop(0)
+        self.head = head
+        self._set_calibration(head["cal_X"], head["cal_scores"])
+        mu, sd, H = head["cusum"]
+        self.cusum = CUSUM(mu, sd, cfg.cusum_k, H)
+        self.ks = KSMonitor.from_threshold(head["ks_ref"], cfg.window, head["ks_threshold"], cfg.ks_persist)
+        self.aci.reset()
+
+    def _set_calibration(self, cal_X: np.ndarray, cal_scores: np.ndarray) -> None:
+        self.cal_X, self.cal_scores = cal_X, cal_scores
+        self.calib = Calibrator(cal_scores)
+        self.dr, self.ess_ok = None, True
+
+    def _latest_matured(self, t: int, n: int) -> slice | None:
+        """The last ``n`` rows whose labels have matured, if they are all usable."""
+        a, b = t - self.cfg.h - n, t - self.cfg.h
+        if self.first_valid is None or a < max(self.base, self.first_valid):
+            return None
+        rows = self._rows(a, b)
+        return rows if (self.y[rows] >= 0).all() else None
+
+    def _recalibrate(self, t: int) -> None:
+        rows = self._latest_matured(t, self.cfg.r_cal)
+        if rows is None:
+            return
+        X = self.X[rows].copy()
+        self._set_calibration(X, lac_scores(self.head["model"].predict_proba(X), self.y[rows]))
+        self.aci.reset()
+
+    def _maybe_switch(self, t: int) -> None:
+        cfg = self.cfg
+        if len(self.heads) < 2 or t - self.last_switch < cfg.bank_window:
+            return
+        rows = self._latest_matured(t, cfg.bank_window)
+        if rows is None:
+            return
+        X, y = self.X[rows], self.y[rows]
+        scores = [float(lac_scores(h["model"].predict_proba(X), y).mean()) for h in self.heads]
+        best = int(np.argmin(scores))
+        cur = next(k for k, h in enumerate(self.heads) if h is self.head)
+        if best == cur or scores[cur] - scores[best] < cfg.bank_margin:
+            return
+        self.head = self.heads[best]
+        self._recalibrate(t)
+        if self.cusum:
+            self.cusum.S = 0.0
+        if self.pending and self.pending["kind"] == "cusum":
+            self.pending = None  # the stored model already fixes what the refit was for
+        self.last_switch = t
+        self._event(t, "switch", f"Switched back to a stored model: {self.head['name']}")
+
+    def _check_ks(self, t: int) -> None:
+        cfg = self.cfg
+        if (
+            self.ks is None
+            or self.first_valid is None
+            or t - cfg.window + 1 < max(self.base, self.first_valid)
+        ):
+            return
+        cur = self.X[self._rows(t - cfg.window + 1, t + 1)]
+        if not self.ks.check(cur)[2]:
+            return
+        self._event(t, "alarm_feature", "Input monitor alarm: the order book looks different")
+        if self.pending is None:
+            self.dr = DensityRatio(cfg.w_lo, cfg.w_hi).fit(self.cal_X, cur)
+            self.calib = Calibrator(self.cal_scores, self.dr(self.cal_X))
+            self.ess_ok = self.calib.ess >= cfg.min_ess
+            self._event(t, "reweight", "Kept the model and reweighted the calibration data")
+            if not self.ess_ok:
+                self._trigger(t, "low_ess", "recal")
+
+    # ------------------------------------------------------------------ report
+    def _record_point(self, t: int) -> None:
+        r = self.recent
+        enough = len(r) >= 50
+        mid = self.mid[self._i(t)]
+        self.series.append(
+            {
+                "s": round(t * STEP_SECONDS, 1),
+                "mid": round(float(mid), 6) if np.isfinite(mid) else None,
+                "acc": round(sum(c for _, c, _ in r) / len(r), 4) if enough else None,
+                "cov": round(sum(c for c, _, _ in r) / len(r), 4) if enough else None,
+                "value": round(float(self.value), 2),
+            }
+        )
+        self.series_count += 1
+
+    def snapshot(self, since: int = 0) -> dict:
+        """Everything the live page shows; ``since`` = points the page already has."""
+        i = self._i(self.t - 1) if self.t else 0
+        n = max(self.n, 1)
+        new = min(max(self.series_count - since, 0), len(self.series))
+        return {
+            "steps": self.t,
+            "seconds": round(self.t * STEP_SECONDS, 1),
+            "learning": self.head is None,
+            "progress": round(self.warmup_progress(), 3),
+            "mid": round(float(self.mid[i]), 8) if self.t else None,
+            "spread_ticks": round(2 * float(self.half_spread[i]), 2) if self.t else None,
+            "forecast": self.current,
+            "alpha_t": round(self.aci.alpha_t, 4),
+            "target_coverage": 1 - self.cfg.alpha,
+            "theta": self.theta,
+            "matured": self.n,
+            "coverage": round(self.n_cov / n, 4) if self.n else None,
+            "accuracy": round(self.n_correct / n, 4) if self.n else None,
+            "abstention": round(self.n_abst / n, 4) if self.n else None,
+            "commit_accuracy": round(self.n_commit_ok / self.n_commit, 4) if self.n_commit else None,
+            "value_per_step": round(self.value / n, 4) if self.n else None,
+            "model": self.head["name"] if self.head else None,
+            "models": [h["name"] for h in self.heads],
+            "training": self.job is not None,
+            "events": list(self.events)[-40:],
+            "series_count": self.series_count,
+            "series": list(self.series)[len(self.series) - new :] if new else [],
+        }
+
+    def close(self) -> None:
+        if self.pool:
+            self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+# ------------------------------------------------------------------------ network
+
+
+def _levels(side: list, n: int) -> tuple[np.ndarray, np.ndarray]:
+    a = np.asarray(side[:n], dtype=float)
+    return a[:, 0], a[:, 1]
+
+
+def infer_tick_from_levels(prices: np.ndarray) -> float:
+    gaps = np.round(np.abs(np.diff(np.sort(prices))), 10)
+    gaps = gaps[gaps > 0]
+    if not len(gaps):
+        raise ValueError("cannot infer the tick size from one snapshot")
+    return float(gaps.min())
+
+
+class LiveRunner:
+    """Streams one Binance symbol into a ``LiveEngine`` on a background thread."""
+
+    def __init__(self, symbol: str, url: str = FEED_URL):
+        self.symbol, self.url = symbol, url.format(symbol=symbol)
+        self.engine: LiveEngine | None = None
+        self.status, self.message = "connecting", "Connecting to Binance"
+        self.lock = threading.Lock()
+        self.latest = None
+        self.last_msg = 0.0
+        self.started = datetime.now(timezone.utc)
+        self._stop = threading.Event()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self.shipped = load_live_model(symbol)
+        self.thread = threading.Thread(target=self._thread, name=f"live-{symbol}", daemon=True)
+
+    def start(self) -> LiveRunner:
+        self.thread.start()
+        return self
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._loop:
+            self._loop.call_soon_threadsafe(lambda: None)
+        with self.lock:
+            if self.engine:
+                self.engine.close()
+
+    def state(self, since: int = 0) -> dict:
+        with self.lock:
+            snap = self.engine.snapshot(since) if self.engine else {}
+        return {
+            "symbol": self.symbol,
+            "status": self.status,
+            "message": self.message,
+            "started_utc": self.started.strftime("%Y-%m-%d %H:%M UTC"),
+            "shipped_model": self.shipped is not None,
+            **snap,
+        }
+
+    def _thread(self) -> None:
+        self._loop = asyncio.new_event_loop()
+        try:
+            self._loop.run_until_complete(self._run())
+        except Exception as e:  # noqa: BLE001 - shown on the page instead of a silent death
+            self.status, self.message = "error", f"Live mode stopped: {e}"
+        finally:
+            self._loop.close()
+
+    async def _run(self) -> None:
+        import certifi
+        import websockets
+
+        ctx = ssl.create_default_context(cafile=certifi.where())
+        backoff = 1.0
+        while not self._stop.is_set():
+            ticker = None
+            try:
+                async with websockets.connect(
+                    self.url, ssl=ctx, ping_interval=20, open_timeout=10, max_size=2**22
+                ) as ws:
+                    backoff = 1.0
+                    ticker = asyncio.create_task(self._tick())
+                    while not self._stop.is_set():
+                        try:
+                            raw = await asyncio.wait_for(ws.recv(), timeout=1.0)
+                        except asyncio.TimeoutError:
+                            continue
+                        d = json.loads(raw)["data"]
+                        bp, bs = _levels(d["bids"], LEVELS)
+                        ap, as_ = _levels(d["asks"], LEVELS)
+                        if len(bp) < LEVELS or len(ap) < LEVELS:
+                            continue
+                        self.latest, self.last_msg = (bp, bs, ap, as_), time.monotonic()
+                        if self.engine is None:
+                            self._make_engine(np.r_[bp, ap])
+            except (OSError, asyncio.TimeoutError, websockets.WebSocketException) as e:
+                self.status = "reconnecting"
+                self.message = f"Connection lost ({type(e).__name__}); retrying in {backoff:.0f} s"
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 30)
+            finally:
+                if ticker:
+                    ticker.cancel()
+
+    def _make_engine(self, prices: np.ndarray) -> None:
+        with self.lock:
+            if self.shipped:
+                self.engine = LiveEngine.from_saved(self.shipped)
+            else:
+                self.engine = LiveEngine(infer_tick_from_levels(prices))
+
+    async def _tick(self) -> None:
+        """Step the engine on a 100 ms clock with the latest book (like the recorded data)."""
+        nxt = time.monotonic()
+        while not self._stop.is_set():
+            nxt += STEP_SECONDS
+            delay = nxt - time.monotonic()
+            if delay < -1.0:  # fell far behind (laptop slept): skip ahead, do not burst
+                nxt = time.monotonic()
+            await asyncio.sleep(max(delay, 0.0))
+            if self.engine is None or self.latest is None:
+                continue
+            if time.monotonic() - self.last_msg > 2.0:
+                self.status, self.message = "stale", "No data from Binance for over 2 seconds"
+                continue
+            with self.lock:
+                self.engine.step(*self.latest)
+                learning = self.engine.head is None
+            self.status = "learning" if learning else "live"
+            self.message = (
+                "Learning this market from the stream before forecasting"
+                if learning
+                else "Forecasting the next second, every 100 ms"
+            )

@@ -2,7 +2,7 @@
 
     python scripts/collect_binance.py --symbols btcusdt ethusdt --out data/raw
 
-Keep it running (on macOS: ``caffeinate -i python scripts/collect_binance.py ...`` stops
+Keep it running (on macOS: ``caffeinate -dims python scripts/collect_binance.py ...`` stops
 the laptop from sleeping). Run it on two machines at once: the loader merges both
 recordings by Binance's update id, so one machine's gap is filled by the other.
 

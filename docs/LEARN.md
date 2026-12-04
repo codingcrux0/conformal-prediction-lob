@@ -105,7 +105,7 @@ When the future does *not* look like the past, we use two tools:
 
 **Why thresholds are the hard part.** Order book data are *autocorrelated* (each second
 looks like the previous one). Textbook tests assume independent rows, and on a perfectly
-calm market our measurement shows the textbook KS test alarming on **97% of checks** (34 false alarms per hour; ours: 4)
+calm market our measurement shows the textbook KS test alarming on **97% of checks** (34 false alarms per hour; ours: 4.4)
 (`scripts/check_calibration.py`). So every threshold here is learned from our own
 reference data:
 * KS / AUC: compare whole 30-second windows from one half of the reference period with
@@ -115,6 +115,21 @@ reference data:
   autocorrelation survives) and pick the threshold whose *average run length to a false
   alarm* (ARL0) reaches the target. The history comes from **time-blocked
   cross-validation** over the training window, so it covers ~13 minutes, not 3.
+* **We are never sure of the baseline.** CUSUM measures "worse than normal", but "normal"
+  (the average error) is itself an estimate. Two honest estimates of it (the
+  cross-validated history and the calibration window) usually disagree a little. So the
+  replays are split into 20 groups and each group's baseline is shifted by a random
+  amount of that size (`mean_uncertainty` in `monitors.py`). Within a group we average run
+  lengths; across groups we average *alarm rates*, because a stream whose baseline was
+  set too low alarms all the time and a stream set too high cannot make up for it.
+  Averaging run lengths across groups got this backwards and made the threshold *lower*
+  (a bug we found and fixed; a test now guards it).
+* The threshold is **recomputed after every retrain**: a retrained model's history is
+  only ~4 minutes long, so its baseline is less certain and its threshold must be higher.
+  A fixed threshold made alarms cascade after a retrain.
+* Result: about one false alarm per hour on calm data (target 0.7), down from about
+  three, while the harmful shift is still caught in every run (now after 20-30 s instead
+  of ~10 s; fewer false alarms cost a little speed).
 
 ### 3.6 Reactions (`stream.py`), our main idea
 | Alarm | What we do | Why |
@@ -149,16 +164,43 @@ these up in *ticks* and call it **quote-pull value**. A stale model gets negativ
 forecast, so it is a measuring stick, not a profit claim.
 
 ### 3.9 The app (`server.py`, `demo.py`, `web/`)
+The page has four views: **Simulations**, **Real market**, **Live** and **Your data**.
+
 `lobcp serve` starts a tiny web server (Python standard library only) on your computer and
 opens the page in `web/`. The page draws everything itself, with no external libraries or
 internet needed. It ships with results already computed (`web/data/*.json`) so it opens
 instantly, and the "Run this seed" button asks the server to compute any other seed in a
-background process. The same static files are published on GitHub Pages, where the button
-is hidden because there is no server.
+background process. The same static files are published on GitHub Pages, where the
+server-only parts (new seeds, live mode, uploads) are replaced by install instructions.
+
+### 3.10 Live mode (`live.py`)
+`lobcp live` streams Binance's public order book (top 5 levels, every 100 ms; no account)
+into `LiveEngine`, which runs the same rules as policy `regime_bank`, one snapshot at a
+time:
+* **Matured labels only.** The forecast made at time t is checked at t + 1 s, when the
+  price is known. A test checks that no label exists before then.
+* **Starts instantly** from a model shipped in `live_models/` (trained on 20 minutes of
+  recorded Binance data, calibrated on the next 5; `scripts/build_live_models.py`).
+  Markets without one are learned from the stream first (about 14 minutes).
+* **Training never blocks forecasting.** Retraining runs in a background thread; the
+  100 ms loop keeps forecasting with the old model until the new one is ready.
+* Everything else is the replay engine: ACI, CUSUM, champion vs challenger, regime memory,
+  KS input monitor with reweighting.
+* The live view shows the forecast with its probabilities, running coverage and accuracy,
+  the market-maker score, which model is in use, and a log of every alarm and reaction.
+
+### 3.11 Real market and your data (`realdata.py`, `analyze.py`)
+* **Real market**: `scripts/build_real_demo.py` cuts windows around scheduled US releases
+  (and calm stretches) from the recordings, using exactly the frozen rules in
+  `configs/events.yaml`, replays all four policies and saves the result for the app.
+* **Your data**: upload a CSV (`bid_px_1, bid_sz_1, ask_px_1, ask_sz_1`, ... one row per
+  snapshot), or run `lobcp analyze book.csv`. The first 30% trains, the next 10%
+  calibrates, the rest is replayed. Bad files are refused at once with a plain reason
+  (missing columns, crossed books, too few rows). `lobcp sample-data` writes an example.
 
 ## 4. How we know it works
 
-* `scripts/run_benchmark.py`: 4 synthetic scenarios x 20 seeds x 6 policies. The synthetic
+* `scripts/run_benchmark.py`: 5 synthetic scenarios x 20 seeds x 7 policies. The synthetic
   generator (`data/synthetic.py`) injects a covariate shift and/or a concept shift at
   known times, so we can measure detection delay and miss rate.
 * Metrics (`metrics.py`): accuracy, coverage, set size, abstention, non-abstained accuracy,
@@ -172,21 +214,25 @@ is hidden because there is no server.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate      # once
-pip install -e ".[dev,research,collect]"                  # once
-pytest                                                   # all tests, ~10 s
+pip install -e ".[dev,research]"                  # once
+pytest                                                   # all tests, ~75 s
 python scripts/run_mvp.py                                # 1-minute demo + figure
 python scripts/check_calibration.py --seeds 6            # false-alarm check
 python scripts/run_benchmark.py --seeds 20 --jobs 8      # full benchmark (~8 min)
 python scripts/make_figures.py                           # report figures
 python scripts/bench_latency.py                          # hot-path latency
 lobcp serve                                              # the interactive app
-lobcp build-demo                                         # rebuild the app's shipped data
+lobcp live --symbol btcusdt                              # the app, on the live page
+lobcp analyze book.csv                                   # your own order book, in the terminal
+lobcp build-demo                                         # rebuild the app's simulation data
+python scripts/build_real_demo.py                        # rebuild the Real market page
+python scripts/build_live_models.py                      # retrain the shipped live models
 ```
 
 ## 6. Questions a judge may ask (and short answers)
 
 * **Why not just retrain every time KS fires?** Most KS alarms are harmless; in our
-  benchmark about 3 in 4 are never followed by a performance alarm, and KS often misses
+  benchmark about 2 in 3 are never followed by a performance alarm, and KS often misses
   the harmful shift entirely (it only sees inputs).
 * **Is 90% coverage guaranteed?** On average over time, yes (ACI's long-run guarantee). Not
   within every short regime. We report coverage per phase so you can see it.
@@ -196,3 +242,6 @@ lobcp build-demo                                         # rebuild the app's shi
 * **Could the results leak the future?** Labels pass through the maturity gate, splits are
   purged with an embargo, refits only use matured labels (asserted in code), and tests
   check all three.
+* **Does it work on a real market, live?** Yes: open the Live tab. It forecasts Bitcoin
+  every 100 ms from a model trained on recorded data, checks every forecast one second
+  later and adapts (recalibrates, retrains, switches models) as the market moves.

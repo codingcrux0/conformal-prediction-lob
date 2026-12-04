@@ -18,45 +18,18 @@ import pandas as pd
 import yaml
 
 from lobcp.data.binance import load_book
-from lobcp.experiment import prepare, run_all_policies
+from lobcp.experiment import run_all_policies
 from lobcp.metrics import summarize
+from lobcp.realdata import STEPS_PER_MIN, prepare_window, recorded_range, utc
 from lobcp.report import markdown_tables, summarize_runs
 from lobcp.screen import find_shocks
 from lobcp.stream import StreamConfig
 
-STEPS_PER_MIN = 600  # 100 ms grid
-
-
-def utc(t) -> pd.Timestamp:
-    t = pd.Timestamp(t)
-    return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
-
-
-def recorded_range(root: Path, symbol: str) -> tuple[pd.Timestamp, pd.Timestamp]:
-    hours = sorted({p.name[:11] for p in root.glob(f"*/{symbol}/*.jsonl.gz")})
-    if not hours:
-        raise SystemExit(f"no recordings for {symbol} under {root}")
-    first = pd.to_datetime(hours[0], format="%Y%m%d_%H", utc=True)
-    last = pd.to_datetime(hours[-1], format="%Y%m%d_%H", utc=True) + pd.Timedelta(hours=1)
-    return first, last
-
 
 def run_window(root, symbol, center, kind, name, rules, cfg) -> list[dict] | str:
-    w = rules["window"]
-    before = w["train_min"] + w["cal_min"] + w["pre_live_min"]
-    start = center - pd.Timedelta(minutes=before)
-    end = center + pd.Timedelta(minutes=w["post_min"])
-    try:
-        book = load_book(root, symbol, start, end)
-    except FileNotFoundError as e:
-        return str(e)
-    if book["gap"].mean() > w["max_gap_share"]:
-        return f"feed gaps cover {book['gap'].mean():.1%} of the window"
-    n_train = w["train_min"] * STEPS_PER_MIN - 200  # leave room for feature warm-up
-    n_cal = w["cal_min"] * STEPS_PER_MIN - cfg.embargo - cfg.h
-    at = int(np.searchsorted(book["time"].astype("int64").to_numpy(), center.value))
-    shifts = [(at, "event")] if kind != "calm" else []
-    P = prepare(book, cfg, n_train, n_cal, shifts=shifts, step_seconds=0.1, theta_rule=rules["theta_rule"])
+    P = prepare_window(root, symbol, center, rules, cfg, None if kind == "calm" else "event")
+    if isinstance(P, str):
+        return P
     rows = []
     for r in run_all_policies(P, cfg).values():
         m = summarize(r, P.shifts, P.step_seconds, during=5 * STEPS_PER_MIN, alpha=cfg.alpha, econ=P.econ)

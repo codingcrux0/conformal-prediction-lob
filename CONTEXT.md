@@ -51,14 +51,20 @@ src/lobcp/            the library (import as `lobcp`)
   metrics.py          per-run metrics; report.py aggregates with bootstrap CIs
   screen.py           unscheduled shock screen (real tier)
   plots.py            figures
-  demo.py             builds the app's JSON (4 policies, 1 scenario)
-  server.py, cli.py   `lobcp serve` (stdlib HTTP server, localhost only) and `lobcp build-demo`
+  demo.py             builds the app's JSON (4 policies, any prepared stream)
+  analyze.py          "Your data": read and check a CSV order book, analyse it
+  realdata.py         event windows on recordings (shared by run_real and the Real market page)
+  live.py             live mode: LiveEngine (one snapshot at a time) + LiveRunner (Binance stream)
+  live_models/        models shipped for live mode (LightGBM text format, gzipped JSON)
+  server.py, cli.py   `lobcp serve | live | analyze | sample-data | build-demo` (stdlib HTTP server)
   web/                the app: plain HTML/CSS/JS + shipped data; also published on GitHub Pages
 scripts/              runnable entry points (each has usage in its docstring)
-tests/                pytest suite (~10 s)
+tests/                pytest suite (~75 s)
 configs/events.yaml   real-tier rules (frozen per rule 4)
-.github/workflows/    ci.yml (ruff + pytest), pages.yml (publishes src/lobcp/web)
-docs/                 LEARN.md (beginner guide), TEAM.md (roles/tasks), abstract.pdf
+.github/workflows/    ci.yml (tests; clean install on Linux/macOS/Windows; Docker), pages.yml,
+                      release.yml (tag v* -> PyPI via trusted publishing + GitHub release)
+Dockerfile            container image (CI builds and smoke-tests it)
+docs/                 LEARN.md (beginner guide), TEAM.md (roles), DEMO.md (finals script), abstract.pdf
 reports/figures/      curated figures for README and slides
 ```
 
@@ -69,15 +75,18 @@ needs a working build that demonstrates the Minimum Viable scope and any stretch
 Judging weights: technical soundness 25%, problem understanding 20%, novelty 20%, evaluation
 rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
 
-## Current state (2 Dec 2026)
+## Current state (4 Dec 2026)
 
 * Done: pipeline, 7 policies incl. **regime memory**, synthetic benchmark (5 scenarios x 20
   seeds), market-maker **value** metric, false-alarm check, latency benchmark, Binance
-  collector + loader + event runner, **interactive app** (`lobcp serve`, GitHub Pages),
-  figures, 40 tests, CI.
-* Running: a Binance collector on Aditya's laptop since 2 Dec 17:36 UTC (`data/collector.log`).
-* Next: second collector (Sarvesh), real-tier runs after NFP (4 Dec), FOMC (9 Dec),
-  CPI (10 Dec); real-data tab in the app; slides. See `docs/TEAM.md`.
+  collector + loader + event runner, the app with four views (**Simulations, Real market,
+  Live, Your data**), live mode on Binance with shipped models, CSV analysis (app + CLI),
+  Docker, PyPI release workflow, feedback issue form, demo script (`docs/DEMO.md`), 60 tests, CI.
+* Running: the Binance collector on Aditya's laptop (restarted 4 Dec 03:46 UTC; gaps in
+  `data/README.md`).
+* Next: after NFP (4 Dec 13:30 UTC), FOMC (9 Dec) and CPI (10 Dec): `python
+  scripts/build_real_demo.py` and `python scripts/run_real.py --calm 4`, then add the
+  real-data numbers to the README. Owner: enable PyPI trusted publishing, then tag v0.3.0.
 
 ## Decision log
 
@@ -107,3 +116,18 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   Python packages, works offline, and the same files run on GitHub Pages. Colours are the
   validated blue/orange/aqua/yellow slots with dash patterns as a second cue.
 * **Slim install**: matplotlib and pyyaml moved to the optional `research` extra.
+* **CUSUM threshold, take two (4 Dec)**: false alarms were ~3/h because (a) the ARL
+  calibration averaged run lengths across simulated baselines, so uncertainty about the
+  baseline *lowered* the threshold; now rates are averaged across baseline groups
+  (harmonic mean of per-group ARL0); (b) the threshold was fixed after the first fit, so a
+  refit's short, uncertain history caused alarm cascades; now it is recomputed at every
+  rebuild with `mean_uncertainty` (1-minute batch standard error plus half the gap between
+  the out-of-fold and calibration means). Cost: detection ~20-30 s instead of ~10 s.
+* **Live mode reuses the rules, not the code path**: `LiveEngine` re-implements the replay
+  engine's steps for one snapshot at a time (bounded buffers, background training). Tests
+  replay a simulated stream through it (warm-up, matured labels only, reaction to a
+  harmful shift, shipped-model round trip).
+* **LightGBM loaded lazily**: its macOS wheel needs Homebrew's libomp; the app now opens
+  without it and training explains the one-line fix (`brew install libomp`).
+* **Shipped live models are text, not pickles**: LightGBM's own model format inside gzipped
+  JSON, so loading a model file can never execute code.

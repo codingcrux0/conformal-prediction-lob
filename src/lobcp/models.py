@@ -7,7 +7,6 @@ engine, conformal layer and evaluation treat them the same way.
 from __future__ import annotations
 
 import numpy as np
-from lightgbm import LGBMClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -15,6 +14,21 @@ from sklearn.preprocessing import StandardScaler
 from .features import FLAT
 
 N_CLASSES = 3
+
+
+OMP_HINT = (
+    "LightGBM could not load its OpenMP library. On macOS run `brew install libomp`; on Linux "
+    "install libgomp1 (e.g. `sudo apt install libgomp1`). Then try again."
+)
+
+
+def load_lightgbm():
+    """Import LightGBM only when a model is trained, so the app opens even without it."""
+    try:
+        import lightgbm
+    except (ImportError, OSError) as e:  # OSError: libomp / libgomp missing
+        raise RuntimeError(f"{OMP_HINT} ({e})") from None
+    return lightgbm
 
 
 def _full_proba(probs: np.ndarray, seen: np.ndarray) -> np.ndarray:
@@ -98,7 +112,7 @@ class LightGBM:
     def fit(self, X: np.ndarray, y: np.ndarray) -> LightGBM:
         # A quiet retraining window can lack a class; with a single class, trees cannot be
         # grown at all, so fall back to class frequencies instead of crashing a live refit.
-        self.model_ = Majority() if len(np.unique(y)) < 2 else LGBMClassifier(**self.params)
+        self.model_ = Majority() if len(np.unique(y)) < 2 else load_lightgbm().LGBMClassifier(**self.params)
         self.model_.fit(X, y)
         return self
 

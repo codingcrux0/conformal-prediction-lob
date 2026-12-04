@@ -23,53 +23,132 @@
       <h1>A market forecast that knows when it stops working</h1>
       <p class="lead">Markets change their rules without warning, and a model trained on yesterday's rules fails silently.
         This project forecasts the next second of price movement from the order book, keeps its uncertainty honest,
-        and retrains only when a change actually hurts. Pick a market below and compare.</p>
+        and retrains only when a change actually hurts.</p>
     </section>
 
-    <section class="controls" aria-label="Choose a market">
-      <div id="tabs" class="tabs" role="tablist"></div>
-      <form id="run" class="run" hidden>
-        <label for="seed">Random seed</label>
-        <input id="seed" type="number" min="0" max="10000" value="1">
-        <button type="submit" id="runBtn">Run this seed</button>
-        <span id="runMsg" role="status"></span>
-      </form>
-    </section>
+    <div id="views" class="views" role="tablist" aria-label="Choose what to look at">
+      <button role="tab" data-v="sim">Simulations</button>
+      <button role="tab" data-v="real">Real market</button>
+      <button role="tab" data-v="live">Live</button>
+      <button role="tab" data-v="data">Your data</button>
+    </div>
 
-    <section class="story">
-      <h2 id="title"></h2>
-      <p id="story"></p>
-    </section>
-
-    <section aria-label="Scoreboard">
-      <div class="scroll"><table id="score" class="score"></table></div>
-      <p class="note">Coverage is how often the true outcome was inside the model's answer set. The promise is 90%.</p>
-    </section>
-
-    <section aria-label="Charts">
-      <div id="legend" class="legend"></div>
-      <div class="markers-row">
-        <label for="focus">Mark reactions for</label>
-        <select id="focus"></select>
-        <span class="glyphs"><b>●</b> reweight &nbsp; <b>▲</b> new model &nbsp; <b>△</b> retrain tried, old kept &nbsp; <b>◆</b> switch to a stored model &nbsp; <b>|</b> alarm</span>
+    <section id="v-sim" class="view" hidden>
+      <p class="intro">Simulated markets with changes injected at known times, so we can measure how fast each approach notices and what it costs.</p>
+      <div class="controls">
+        <div id="tabs" class="tabs" role="tablist" aria-label="Choose a simulated market"></div>
+        <form id="run" class="run" hidden>
+          <label for="seed">Random seed</label>
+          <input id="seed" type="number" min="0" max="10000" value="1">
+          <button type="submit" id="runBtn">Run this seed</button>
+          <span id="runMsg" role="status"></span>
+        </form>
       </div>
-      <figure class="chart" id="c-acc">
-        <figcaption><h3>Is the model still right?</h3>
-          <p>How often the top guess was right over the last minute. A sharp drop means the market's rules changed.</p></figcaption>
-      </figure>
-      <figure class="chart" id="c-cov">
-        <figcaption><h3>Is the uncertainty still honest?</h3>
-          <p>How often the true outcome fell inside the answer set. The dotted line is the 90% promise. Below it, the model's uncertainty can no longer be trusted.</p></figcaption>
-      </figure>
-      <figure class="chart" id="c-val">
-        <figcaption><h3>Would a market maker profit from it?</h3>
-          <p>A toy score in price ticks. Each time the model is confident, a market maker pulls its quote on the side the price is about to move toward. Rising means the forecasts are worth using; falling means they cost money.</p></figcaption>
-      </figure>
-      <details class="table-view">
-        <summary>Show the data as a table</summary>
-        <div class="scroll"><table id="data" class="score"></table></div>
+    </section>
+
+    <section id="v-real" class="view" hidden>
+      <p class="intro">Bitcoin order books recorded from Binance and replayed through every approach. Nobody injected these changes: this is what the real market did.</p>
+      <div class="controls"><div id="realTabs" class="tabs" role="tablist" aria-label="Choose a recorded window"></div></div>
+      <p id="realEmpty" class="intro" hidden>No recorded windows yet. They appear here after each scheduled event.</p>
+    </section>
+
+    <section id="v-live" class="view" hidden>
+      <p class="intro">The whole system on a real market, right now. It reads Binance's public order book every 100 ms, forecasts the next second, and checks itself one second later. No account or key is used.</p>
+      <div id="liveOffline" class="offline" hidden>
+        <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
+        <pre><code>pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
+lobcp live</code></pre>
+      </div>
+      <form id="liveForm" class="run" hidden>
+        <label for="symbol">Market</label>
+        <select id="symbol"></select>
+        <button type="submit" id="liveStart">Start</button>
+        <button type="button" id="liveStop" class="secondary" disabled>Stop</button>
+        <span id="liveMsg" role="status"></span>
+      </form>
+      <div id="livePanel" hidden>
+        <div class="live-top">
+          <div class="now">
+            <p class="kicker" id="liveMarket"></p>
+            <p class="price" id="livePrice"></p>
+            <p class="kicker">Forecast for the next second</p>
+            <div id="liveChips" class="chips"></div>
+            <p id="liveVerdict" class="verdict"></p>
+            <div id="liveProgress" class="progress" hidden><span></span></div>
+          </div>
+          <div id="liveTiles" class="tiles"></div>
+        </div>
+        <figure class="chart" id="l-rate">
+          <figcaption><h3>Is it still right, and still honest?</h3>
+            <p>Over the last minute: how often the true outcome was inside the answer set (the promise is 90%), and how often the top guess was right.</p></figcaption>
+        </figure>
+        <figure class="chart" id="l-price">
+          <figcaption><h3>The market</h3><p>Mid price, halfway between the best bid and the best ask.</p></figcaption>
+        </figure>
+        <h3 class="log-title">What the system did</h3>
+        <ol id="liveLog" class="log"></ol>
+      </div>
+    </section>
+
+    <section id="v-data" class="view" hidden>
+      <p class="intro">Analyse your own order book. Upload a CSV and every approach is replayed on it, with the same scoreboard and charts. Nothing leaves your computer.</p>
+      <div id="dataOffline" class="offline" hidden>
+        <p>Uploading needs the app running on your computer:</p>
+        <pre><code>pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
+lobcp serve</code></pre>
+        <p>Or in a terminal: <code>lobcp analyze your-book.csv</code>.</p>
+      </div>
+      <form id="upload" class="run" hidden>
+        <label for="file">Order book CSV</label>
+        <input id="file" type="file" accept=".csv,text/csv" required>
+        <label for="step">Seconds between rows</label>
+        <input id="step" type="number" min="0.001" step="any" placeholder="From the file">
+        <button type="submit" id="uploadBtn">Analyse</button>
+        <span id="uploadMsg" role="status"></span>
+      </form>
+      <p id="sampleRow" class="intro small" hidden>No file at hand? <a href="api/sample.csv">Download a sample order book</a> (simulated, 26,000 rows) and upload it.</p>
+      <details class="format">
+        <summary>CSV format</summary>
+        <p>One row per snapshot, evenly spaced in time, oldest first. Columns <code>bid_px_1, bid_sz_1, ask_px_1, ask_sz_1</code> for the best level, then <code>_2</code>, <code>_3</code> and so on for deeper levels (one level is enough). An optional <code>ts</code> column (seconds) or <code>time</code> column (a date-time) tells us the spacing. At least 12,000 rows: the first 30% train the model, the next 10% calibrate it, and the rest is replayed.</p>
       </details>
     </section>
+
+    <div id="results" hidden>
+      <section class="story">
+        <h2 id="title"></h2>
+        <p id="story"></p>
+      </section>
+
+      <section aria-label="Scoreboard">
+        <div class="scroll"><table id="score" class="score"></table></div>
+        <p class="note">Coverage is how often the true outcome was inside the model's answer set. The promise is 90%.</p>
+      </section>
+
+      <section aria-label="Charts">
+        <div id="legend" class="legend"></div>
+        <div class="markers-row">
+          <label for="focus">Mark reactions for</label>
+          <select id="focus"></select>
+          <span class="glyphs"><b>●</b> reweight &nbsp; <b>▲</b> new model &nbsp; <b>△</b> retrain tried, old kept &nbsp; <b>◆</b> switch to a stored model &nbsp; <b>|</b> alarm</span>
+        </div>
+        <figure class="chart" id="c-acc">
+          <figcaption><h3>Is the model still right?</h3>
+            <p>How often the top guess was right over the last minute. A sharp drop means the market's rules changed.</p></figcaption>
+        </figure>
+        <figure class="chart" id="c-cov">
+          <figcaption><h3>Is the uncertainty still honest?</h3>
+            <p>How often the true outcome fell inside the answer set. The dotted line is the 90% promise. Below it, the model's uncertainty can no longer be trusted.</p></figcaption>
+        </figure>
+        <figure class="chart" id="c-val">
+          <figcaption><h3>Would a market maker profit from it?</h3>
+            <p>A toy score in price ticks. Each time the model is confident, a market maker pulls its quote on the side the price is about to move toward. Rising means the forecasts are worth using; falling means they cost money.</p></figcaption>
+        </figure>
+        <details class="table-view">
+          <summary>Show the data as a table</summary>
+          <div class="scroll"><table id="data" class="score"></table></div>
+        </details>
+      </section>
+    </div>
 
     <section id="about" class="about">
       <h2>How it works</h2>
@@ -80,20 +159,21 @@
         <div><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, within seconds, instead of retraining.</p></div>
       </div>
       <h3 class="limits-title">What this is not</h3>
-      <p>These markets are simulated, with shifts injected at known times so detection delay can be measured. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
+      <p>The simulations inject changes at known times so detection delay can be measured; the real-market pages show what happened on Binance. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
     </section>
 
     <section id="install" class="about">
       <h2>Run it yourself</h2>
-      <p>You need Python 3.10 or newer. This opens the same app on your own computer, where you can also run any random seed.</p>
+      <p>You need Python 3.10 or newer. This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data.</p>
       <pre><code>pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
 lobcp serve</code></pre>
-      <p>The app opens at <code>http://127.0.0.1:8000</code>. Nothing leaves your computer.</p>
+      <p>The app opens at <code>http://127.0.0.1:8000</code>. Only live mode connects to the internet, to read Binance's public order book.</p>
     </section>
   </main>
 
   <footer>
-    <p>Built by Team Triple torrent for the IITB-Optiver Perceptron Hackathon 2026. Open source under the MIT licence.</p>
+    <p>Built by Team Triple torrent for the IITB-Optiver Perceptron Hackathon 2026. Open source under the MIT licence.
+      <a href="https://github.com/codingcrux0/conformal-prediction-lob/issues/new?template=feedback.yml">Send feedback</a></p>
   </footer>
 
   <div id="tip" class="tip" hidden></div>

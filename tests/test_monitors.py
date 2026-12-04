@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.stats import ks_2samp
 
-from lobcp.monitors import CUSUM, KSMonitor, PageHinkley, calibrate_arl0, max_ks
+from lobcp.monitors import CUSUM, KSMonitor, PageHinkley, calibrate_arl0, max_ks, mean_uncertainty
 
 
 def test_max_ks_matches_scipy():
@@ -54,3 +54,23 @@ def test_arl_calibration_grows_with_threshold_and_hits_target():
     assert arl[np.searchsorted(grid, H)] >= 500
     # Textbook value: k = 0.5, h = 4 gives ARL0 of about 336 for N(0, 1).
     assert 250 < arl[np.searchsorted(grid, 4.0)] < 450
+
+
+def test_baseline_uncertainty_raises_the_threshold():
+    """Doubt about the baseline mean must make the alarm harder to trigger, never easier
+    (averaging run lengths instead of rates got this backwards)."""
+    rng = np.random.default_rng(5)
+    ref = rng.normal(size=5000)
+    grid = np.linspace(1, 15, 57)
+    step = CUSUM.vector_step(0.0, 1.0, 0.5)
+    H0, _ = calibrate_arl0(step, np.zeros(200), ref, 500, grid, 1, 200, np.random.default_rng(6))
+    H1, _ = calibrate_arl0(step, np.zeros(200), ref, 500, grid, 1, 200, np.random.default_rng(6), mean_sd=0.2)
+    assert H1 > H0
+
+
+def test_mean_uncertainty_counts_disagreement_between_estimates():
+    rng = np.random.default_rng(7)
+    a, b = rng.normal(0, 1, 6000), rng.normal(0, 1, 2000)
+    same = mean_uncertainty([a, b], 600)
+    apart = mean_uncertainty([a, b + 0.5], 600)
+    assert 0 < same < 0.1 and apart > 0.24
