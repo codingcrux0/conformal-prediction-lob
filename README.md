@@ -1,4 +1,4 @@
-# lobcp: a market forecast that knows when it stops working
+# SureTick: a market forecast that knows when it stops working
 
 [![CI](https://github.com/codingcrux0/conformal-prediction-lob/actions/workflows/ci.yml/badge.svg)](https://github.com/codingcrux0/conformal-prediction-lob/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
