@@ -1,7 +1,7 @@
 import numpy as np
 from scipy.stats import ks_2samp
 
-from lobcp.monitors import CUSUM, KSMonitor, PageHinkley, calibrate_arl0, max_ks, mean_uncertainty
+from suretick.monitors import CUSUM, KSMonitor, PageHinkley, calibrate_arl0, max_ks, mean_uncertainty
 
 
 def test_max_ks_matches_scipy():

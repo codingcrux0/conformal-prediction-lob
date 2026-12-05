@@ -38,7 +38,7 @@ hurts.
 ## Layout
 
 ```
-src/lobcp/            the library (import as `lobcp`)
+src/suretick/            the library (import as `suretick`)
   data/synthetic.py   synthetic order books with injected covariate / concept shifts
   data/binance.py     loader for recorded Binance books (merges redundant collectors)
   features.py         features, dead-band labels, purged splits, tick inference
@@ -56,7 +56,7 @@ src/lobcp/            the library (import as `lobcp`)
   realdata.py         event windows on recordings (shared by run_real and the Real market page)
   live.py             live mode: LiveEngine (one snapshot at a time) + LiveRunner (Binance stream)
   live_models/        models shipped for live mode (LightGBM text format, gzipped JSON)
-  server.py, cli.py   `lobcp serve | live | analyze | sample-data | build-demo` (stdlib HTTP server)
+  server.py, cli.py   `suretick serve | live | analyze | sample-data | build-demo` (stdlib HTTP server)
   web/                the app: plain HTML/CSS/JS + shipped data; also published on GitHub Pages
 scripts/              runnable entry points (each has usage in its docstring)
 tests/                pytest suite (~75 s)

@@ -4,7 +4,7 @@
     python scripts/build_real_demo.py --calm 2   # two calm windows
 
 Windows follow configs/events.yaml (train 60 min, calibrate 20, then 20 min before and 60
-min after the event). Writes src/lobcp/web/data/real_<id>.json and real_index.json.
+min after the event). Writes src/suretick/web/data/real_<id>.json and real_index.json.
 """
 
 from __future__ import annotations
@@ -17,10 +17,10 @@ from pathlib import Path
 import pandas as pd
 import yaml
 
-from lobcp.data.binance import load_book
-from lobcp.demo import DATA_DIR, payload_from_prepared
-from lobcp.realdata import prepare_window, recorded_range, utc, window_bounds
-from lobcp.stream import StreamConfig
+from suretick.data.binance import load_book
+from suretick.demo import DATA_DIR, payload_from_prepared
+from suretick.realdata import prepare_window, recorded_range, utc, window_bounds
+from suretick.stream import StreamConfig
 
 STORIES = {
     "NFP": "The US jobs report (non-farm payrolls) came out at {t}. Macro news like this often "

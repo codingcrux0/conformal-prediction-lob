@@ -19,4 +19,4 @@ body:
     id: env
     attributes:
       label: Your system
-      description: Operating system, Python version and the output of `lobcp --version`.
+      description: Operating system, Python version and the output of `suretick --version`.

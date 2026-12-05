@@ -30,24 +30,24 @@ jobs:
       - if: runner.os == 'macOS'
         run: brew install libomp  # LightGBM's macOS wheel needs it (as the README says)
       - run: pip install .
-      - run: lobcp --version
+      - run: suretick --version
       - run: python -c "import lightgbm; print('lightgbm', lightgbm.__version__)"
       - name: Serve and fetch the app
         shell: bash
         run: |
-          lobcp serve --no-browser --port 8765 &
+          suretick serve --no-browser --port 8765 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/status && break; sleep 1; done
-          curl -sf http://127.0.0.1:8765/ | grep -q "lobcp"
+          curl -sf http://127.0.0.1:8765/ | grep -q "suretick"
           curl -sf http://127.0.0.1:8765/data/real_index.json > /dev/null
 
   docker:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t lobcp .
+      - run: docker build -t suretick .
       - name: Run the container and fetch the app
         run: |
-          docker run -d --name app -p 127.0.0.1:8000:8000 lobcp
+          docker run -d --name app -p 127.0.0.1:8000:8000 suretick
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/status && break; sleep 1; done
-          curl -sf http://127.0.0.1:8000/ | grep -q "lobcp"
+          curl -sf http://127.0.0.1:8000/ | grep -q "suretick"
           docker logs app

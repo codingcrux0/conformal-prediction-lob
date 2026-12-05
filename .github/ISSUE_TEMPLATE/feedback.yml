@@ -1,11 +1,11 @@
 name: Feedback
-description: Tell us what you think after trying lobcp
+description: Tell us what you think after trying SureTick
 title: "Feedback: "
 labels: [feedback]
 body:
   - type: markdown
     attributes:
-      value: Thank you for trying lobcp. Short answers are perfect.
+      value: Thank you for trying SureTick. Short answers are perfect.
   - type: dropdown
     id: tried
     attributes:
@@ -13,7 +13,7 @@ body:
       multiple: true
       options:
         - The online demo
-        - The app on my computer (lobcp serve)
+        - The app on my computer (suretick serve)
         - Live mode
         - Analysing my own data
         - The code or the research scripts

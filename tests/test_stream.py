@@ -1,8 +1,8 @@
 import numpy as np
 import pytest
 
-from lobcp.experiment import prepare_synthetic
-from lobcp.stream import POLICIES, MaturityGate, StreamConfig, run_stream
+from suretick.experiment import prepare_synthetic
+from suretick.stream import POLICIES, MaturityGate, StreamConfig, run_stream
 
 FAST = StreamConfig(n_perm=100, arl0=20_000)
 
@@ -66,7 +66,7 @@ def test_regime_bank_switches_back_fast_when_a_regime_returns(recurring):
 
 
 def test_scenario_shift_labels_are_unique():
-    from lobcp.data.synthetic import make_scenario
+    from suretick.data.synthetic import make_scenario
 
     labels = [n for _, n in make_scenario("recurring").shifts()]
     assert labels == ["concept", "return", "concept2"]

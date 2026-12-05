@@ -17,13 +17,13 @@ import numpy as np
 
 os.environ.setdefault("OMP_NUM_THREADS", "1")
 
-from lobcp.conformal import Calibrator, DensityRatio, lac_scores  # noqa: E402
-from lobcp.data.synthetic import generate, make_scenario  # noqa: E402
-from lobcp.experiment import prepare  # noqa: E402
-from lobcp.models import make_model  # noqa: E402
-from lobcp.monitors import DomainAUCMonitor, KSMonitor  # noqa: E402
-from lobcp.online import OnlineFeatures  # noqa: E402
-from lobcp.stream import StreamConfig  # noqa: E402
+from suretick.conformal import Calibrator, DensityRatio, lac_scores  # noqa: E402
+from suretick.data.synthetic import generate, make_scenario  # noqa: E402
+from suretick.experiment import prepare  # noqa: E402
+from suretick.models import make_model  # noqa: E402
+from suretick.monitors import DomainAUCMonitor, KSMonitor  # noqa: E402
+from suretick.online import OnlineFeatures  # noqa: E402
+from suretick.stream import StreamConfig  # noqa: E402
 
 
 def pct(x: list[float]) -> str:

@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lobcp"
+name = "suretick"
 version = "0.3.0"
 description = "Order book forecasting that knows when it stops working: calibrated, shift-aware, live"
 requires-python = ">=3.10"
@@ -26,7 +26,7 @@ dependencies = [
 ]
 
 [project.scripts]
-lobcp = "lobcp.cli:main"
+suretick = "suretick.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/codingcrux0/conformal-prediction-lob"
@@ -41,7 +41,7 @@ dev = ["pytest>=8.0", "ruff>=0.5", "pip-audit>=2.7"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-lobcp = ["web/*", "web/data/*.json", "live_models/*.json.gz"]
+suretick = ["web/*", "web/data/*.json", "live_models/*.json.gz"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

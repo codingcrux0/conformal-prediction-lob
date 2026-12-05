@@ -1,7 +1,7 @@
 import pytest
 
-from lobcp.analyze import MIN_ROWS, BookError, analyze_csv, read_book_csv
-from lobcp.data.synthetic import generate, make_scenario
+from suretick.analyze import MIN_ROWS, BookError, analyze_csv, read_book_csv
+from suretick.data.synthetic import generate, make_scenario
 
 
 def csv_of(n_steps: int, kind: str = "concept_only", seed: int = 2) -> bytes:

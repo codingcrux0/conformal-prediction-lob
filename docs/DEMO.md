@@ -5,7 +5,7 @@ Three minutes, one laptop, the app. Rehearse it out loud at least three times.
 ## Before you go on stage
 
 1. Laptop **plugged in**, Wi-Fi connected, notifications off.
-2. In a terminal: `lobcp serve`. The browser opens the app.
+2. In a terminal: `suretick serve`. The browser opens the app.
 3. Open the **Live** tab and press **Start** on Bitcoin at least 5 minutes before your
    slot, so the running scores have something to show.
 4. Keep a second tab on the **Real market** view and a third on **Simulations →

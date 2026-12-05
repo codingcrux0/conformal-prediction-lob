@@ -3,7 +3,7 @@
 [![CI](https://github.com/codingcrux0/conformal-prediction-lob/actions/workflows/ci.yml/badge.svg)](https://github.com/codingcrux0/conformal-prediction-lob/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Calibrated, shift-aware order book forecasting, live.** `lobcp` predicts whether a price
+**Calibrated, shift-aware order book forecasting, live.** SureTick predicts whether a price
 will go down, stay flat or go up in the next second, and wraps every forecast in an answer
 set that is right 90% of the time. It watches for market changes, tells **harmless**
 changes from **harmful** ones, retrains only when it must, and **remembers past regimes**
@@ -26,7 +26,7 @@ You need Python 3.10 or newer.
 
 ```bash
 pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
-lobcp serve
+suretick serve
 ```
 
 Your browser opens at `http://127.0.0.1:8000`. On macOS, run `brew install libomp` once
@@ -42,9 +42,9 @@ first (LightGBM needs it; without it the app still opens but cannot train models
 From the terminal:
 
 ```bash
-lobcp live --symbol ethusdt         # the app, straight on the live page (BTC, ETH, SOL start instantly)
-lobcp sample-data book.csv          # an example order book CSV
-lobcp analyze book.csv              # analyse an order book without the browser
+suretick live --symbol ethusdt         # the app, straight on the live page (BTC, ETH, SOL start instantly)
+suretick sample-data book.csv          # an example order book CSV
+suretick analyze book.csv              # analyse an order book without the browser
 ```
 
 Only live mode uses the internet, to read Binance's public order book. The server only
@@ -54,8 +54,8 @@ accepts connections from your own computer.
 <summary>Docker, and running from a clone (tests, research scripts)</summary>
 
 ```bash
-docker build -t lobcp https://github.com/codingcrux0/conformal-prediction-lob.git
-docker run --rm -p 127.0.0.1:8000:8000 lobcp      # then open http://127.0.0.1:8000
+docker build -t suretick https://github.com/codingcrux0/conformal-prediction-lob.git
+docker run --rm -p 127.0.0.1:8000:8000 suretick      # then open http://127.0.0.1:8000
 ```
 
 ```bash
@@ -235,9 +235,9 @@ python scripts/build_live_models.py         # retrain the models live mode start
 ## Repository map
 
 ```
-src/lobcp/        the library: data, features, models, conformal, monitors, stream engine
-src/lobcp/live.py live mode (LiveEngine + the Binance stream); live_models/ holds its shipped models
-src/lobcp/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
+src/suretick/        the library: data, features, models, conformal, monitors, stream engine
+src/suretick/live.py live mode (LiveEngine + the Binance stream); live_models/ holds its shipped models
+src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
 tests/            60 tests (leakage, conformal coverage, monitors, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), DEMO.md (finals script), TEAM.md

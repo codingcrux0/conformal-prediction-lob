@@ -5,8 +5,8 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from lobcp.demo import DATA_DIR, SCENARIOS, WEB_DIR, build_payload
-from lobcp.server import _Jobs, make_handler
+from suretick.demo import DATA_DIR, SCENARIOS, WEB_DIR, build_payload
+from suretick.server import _Jobs, make_handler
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +29,7 @@ def request(port, method, path, body=None):
 
 def test_app_pages_and_status(server):
     status, body = request(server, "GET", "/")
-    assert status == 200 and b"lobcp" in body
+    assert status == 200 and b"suretick" in body
     for asset in ("/style.css", "/app.js", "/data/index.json"):
         assert request(server, "GET", asset)[0] == 200
     status, body = request(server, "GET", "/api/status")

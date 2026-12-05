@@ -4,8 +4,8 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from lobcp.data.synthetic import generate, make_scenario
-from lobcp.live import (
+from suretick.data.synthetic import generate, make_scenario
+from suretick.live import (
     LiveEngine,
     SavedModel,
     build_live_model,
@@ -14,8 +14,8 @@ from lobcp.live import (
     model_to_dict,
     save_live_model,
 )
-from lobcp.models import make_model
-from lobcp.stream import StreamConfig
+from suretick.models import make_model
+from suretick.stream import StreamConfig
 
 FAST = replace(StreamConfig(), n_perm=200)  # cheaper KS thresholds; same logic
 

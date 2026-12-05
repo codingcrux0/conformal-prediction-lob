@@ -17,13 +17,13 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from lobcp.data.binance import load_book
-from lobcp.experiment import run_all_policies
-from lobcp.metrics import summarize
-from lobcp.realdata import STEPS_PER_MIN, prepare_window, recorded_range, utc
-from lobcp.report import markdown_tables, summarize_runs
-from lobcp.screen import find_shocks
-from lobcp.stream import StreamConfig
+from suretick.data.binance import load_book
+from suretick.experiment import run_all_policies
+from suretick.metrics import summarize
+from suretick.realdata import STEPS_PER_MIN, prepare_window, recorded_range, utc
+from suretick.report import markdown_tables, summarize_runs
+from suretick.screen import find_shocks
+from suretick.stream import StreamConfig
 
 
 def run_window(root, symbol, center, kind, name, rules, cfg) -> list[dict] | str:

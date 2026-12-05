@@ -4,7 +4,7 @@
     python scripts/build_live_models.py --end 2026-12-04T04:20:00Z --symbols btcusdt
 
 Each model trains on 20 minutes and calibrates on the next 5 (plus a short feature warm-up),
-then is saved to src/lobcp/live_models/<symbol>.json.gz. Live mode starts from it and keeps
+then is saved to src/suretick/live_models/<symbol>.json.gz. Live mode starts from it and keeps
 adapting to the market of the day (recalibration, retraining, regime memory).
 """
 
@@ -15,9 +15,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from lobcp.data.binance import load_book
-from lobcp.live import LEVELS, MODEL_DIR, build_live_model, save_live_model
-from lobcp.stream import StreamConfig
+from suretick.data.binance import load_book
+from suretick.live import LEVELS, MODEL_DIR, build_live_model, save_live_model
+from suretick.stream import StreamConfig
 
 STEPS_PER_MIN = 600
 

@@ -33,17 +33,17 @@ tells you how sure it is, and only retrains when retraining actually helps.**
 
 ```
 order book snapshots
-   -> features            (src/lobcp/features.py, online.py)
-   -> LightGBM model      (src/lobcp/models.py)          probabilities of down/flat/up
-   -> conformal set       (src/lobcp/conformal.py)       e.g. {up} or {flat, up}
+   -> features            (src/suretick/features.py, online.py)
+   -> LightGBM model      (src/suretick/models.py)          probabilities of down/flat/up
+   -> conformal set       (src/suretick/conformal.py)       e.g. {up} or {flat, up}
    -> forecast or abstain (singleton set = forecast, otherwise abstain)
 
-matured labels (h steps later)  (MaturityGate in src/lobcp/stream.py)
+matured labels (h steps later)  (MaturityGate in src/suretick/stream.py)
    -> ACI update, performance monitor (CUSUM)
 features
-   -> feature monitors (KS, domain classifier)            (src/lobcp/monitors.py)
+   -> feature monitors (KS, domain classifier)            (src/suretick/monitors.py)
 alarms
-   -> reaction router: reweight, recalibrate or refit      (src/lobcp/stream.py)
+   -> reaction router: reweight, recalibrate or refit      (src/suretick/stream.py)
 ```
 
 ### 3.1 Features (`features.py`)
@@ -166,7 +166,7 @@ forecast, so it is a measuring stick, not a profit claim.
 ### 3.9 The app (`server.py`, `demo.py`, `web/`)
 The page has four views: **Simulations**, **Real market**, **Live** and **Your data**.
 
-`lobcp serve` starts a tiny web server (Python standard library only) on your computer and
+`suretick serve` starts a tiny web server (Python standard library only) on your computer and
 opens the page in `web/`. The page draws everything itself, with no external libraries or
 internet needed. It ships with results already computed (`web/data/*.json`) so it opens
 instantly, and the "Run this seed" button asks the server to compute any other seed in a
@@ -174,7 +174,7 @@ background process. The same static files are published on GitHub Pages, where t
 server-only parts (new seeds, live mode, uploads) are replaced by install instructions.
 
 ### 3.10 Live mode (`live.py`)
-`lobcp live` streams Binance's public order book (top 5 levels, every 100 ms; no account)
+`suretick live` streams Binance's public order book (top 5 levels, every 100 ms; no account)
 into `LiveEngine`, which runs the same rules as policy `regime_bank`, one snapshot at a
 time:
 * **Matured labels only.** The forecast made at time t is checked at t + 1 s, when the
@@ -194,9 +194,9 @@ time:
   (and calm stretches) from the recordings, using exactly the frozen rules in
   `configs/events.yaml`, replays all four policies and saves the result for the app.
 * **Your data**: upload a CSV (`bid_px_1, bid_sz_1, ask_px_1, ask_sz_1`, ... one row per
-  snapshot), or run `lobcp analyze book.csv`. The first 30% trains, the next 10%
+  snapshot), or run `suretick analyze book.csv`. The first 30% trains, the next 10%
   calibrates, the rest is replayed. Bad files are refused at once with a plain reason
-  (missing columns, crossed books, too few rows). `lobcp sample-data` writes an example.
+  (missing columns, crossed books, too few rows). `suretick sample-data` writes an example.
 
 ## 4. How we know it works
 
@@ -221,10 +221,10 @@ python scripts/check_calibration.py --seeds 6            # false-alarm check
 python scripts/run_benchmark.py --seeds 20 --jobs 8      # full benchmark (~8 min)
 python scripts/make_figures.py                           # report figures
 python scripts/bench_latency.py                          # hot-path latency
-lobcp serve                                              # the interactive app
-lobcp live --symbol btcusdt                              # the app, on the live page
-lobcp analyze book.csv                                   # your own order book, in the terminal
-lobcp build-demo                                         # rebuild the app's simulation data
+suretick serve                                              # the interactive app
+suretick live --symbol btcusdt                              # the app, on the live page
+suretick analyze book.csv                                   # your own order book, in the terminal
+suretick build-demo                                         # rebuild the app's simulation data
 python scripts/build_real_demo.py                        # rebuild the Real market page
 python scripts/build_live_models.py                      # retrain the shipped live models
 ```

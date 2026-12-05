@@ -1,10 +1,10 @@
-# Publishes the interactive demo (static files in src/lobcp/web) to GitHub Pages.
+# Publishes the interactive demo (static files in src/suretick/web) to GitHub Pages.
 # One-time setup in the repository: Settings > Pages > Build and deployment > Source: GitHub Actions.
 name: Pages
 on:
   push:
     branches: [main]
-    paths: ["src/lobcp/web/**", ".github/workflows/pages.yml"]
+    paths: ["src/suretick/web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,6 +23,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: src/lobcp/web
+          path: src/suretick/web
       - id: deployment
         uses: actions/deploy-pages@v4

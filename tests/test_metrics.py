@@ -1,7 +1,7 @@
 import numpy as np
 
-from lobcp.metrics import quote_value, rolling
-from lobcp.stream import StreamResult
+from suretick.metrics import quote_value, rolling
+from suretick.stream import StreamResult
 
 
 def _result(sets, probs):

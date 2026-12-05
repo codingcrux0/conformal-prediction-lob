@@ -15,10 +15,10 @@ import argparse
 
 import numpy as np
 
-from lobcp.conformal import lac_scores
-from lobcp.experiment import prepare_synthetic
-from lobcp.models import make_model, out_of_fold_proba
-from lobcp.monitors import (
+from suretick.conformal import lac_scores
+from suretick.experiment import prepare_synthetic
+from suretick.models import make_model, out_of_fold_proba
+from suretick.monitors import (
     CUSUM,
     DomainAUCMonitor,
     KSMonitor,
@@ -28,7 +28,7 @@ from lobcp.monitors import (
     mean_uncertainty,
     naive_ks_threshold,
 )
-from lobcp.stream import StreamConfig
+from suretick.stream import StreamConfig
 
 
 def episodes(above: np.ndarray, persist: int) -> int:

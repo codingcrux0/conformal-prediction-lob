@@ -1,10 +1,10 @@
 """Command line.
 
-lobcp serve                    open the app (simulations, real market, live, your data)
-lobcp live --symbol btcusdt    open the app on the live page for one market
-lobcp analyze book.csv         analyse your own order book in the terminal
-lobcp sample-data book.csv     write an example order book CSV
-lobcp build-demo               regenerate the simulation data shipped with the app
+suretick serve                    open the app (simulations, real market, live, your data)
+suretick live --symbol btcusdt    open the app on the live page for one market
+suretick analyze book.csv         analyse your own order book in the terminal
+suretick sample-data book.csv     write an example order book CSV
+suretick build-demo               regenerate the simulation data shipped with the app
 """
 
 from __future__ import annotations
@@ -48,21 +48,21 @@ def _print_scoreboard(payload: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
-        prog="lobcp",
+        prog="suretick",
         description="Calibrated order book forecasting under regime shifts.",
     )
-    ap.add_argument("--version", action="version", version=f"lobcp {__version__}")
+    ap.add_argument("--version", action="version", version=f"suretick {__version__}")
     sub = ap.add_subparsers(dest="cmd")
     _add_server_options(sub.add_parser("serve", help="start the app on localhost (default command)"))
     lv = sub.add_parser("live", help="start the app on the live page (streams public Binance data)")
     lv.add_argument("--symbol", default="btcusdt")
     _add_server_options(lv)
-    an = sub.add_parser("analyze", help="analyse an order book CSV (see `lobcp sample-data`)")
+    an = sub.add_parser("analyze", help="analyse an order book CSV (see `suretick sample-data`)")
     an.add_argument("csv", type=Path)
     an.add_argument("--step", type=float, default=None, help="seconds between rows (default: from the file)")
     an.add_argument("--out", type=Path, default=None, help="also save the full result as JSON")
     sd = sub.add_parser("sample-data", help="write an example order book CSV")
-    sd.add_argument("out", type=Path, nargs="?", default=Path("lobcp-sample-book.csv"))
+    sd.add_argument("out", type=Path, nargs="?", default=Path("suretick-sample-book.csv"))
     b = sub.add_parser("build-demo", help="regenerate the simulation data shipped with the app")
     b.add_argument("--seed", type=int, default=0)
     b.add_argument("--jobs", type=int, default=5, help="parallel processes")

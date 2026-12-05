@@ -1,8 +1,8 @@
 import numpy as np
 
-from lobcp.data.synthetic import generate, make_scenario
-from lobcp.features import build_features
-from lobcp.online import OnlineFeatures
+from suretick.data.synthetic import generate, make_scenario
+from suretick.features import build_features
+from suretick.online import OnlineFeatures
 
 
 def test_online_features_match_batch_features():

@@ -14,11 +14,11 @@ from pathlib import Path
 
 import numpy as np
 
-from lobcp.experiment import prepare_synthetic
-from lobcp.metrics import summarize
-from lobcp.models import make_model
-from lobcp.plots import timeline
-from lobcp.stream import POLICIES, StreamConfig, run_stream
+from suretick.experiment import prepare_synthetic
+from suretick.metrics import summarize
+from suretick.models import make_model
+from suretick.plots import timeline
+from suretick.stream import POLICIES, StreamConfig, run_stream
 
 SEED = 0
 

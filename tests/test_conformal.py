@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from lobcp.conformal import ACI, Calibrator, DensityRatio, lac_scores, prediction_sets
+from suretick.conformal import ACI, Calibrator, DensityRatio, lac_scores, prediction_sets
 
 
 def test_q_hat_is_the_finite_sample_quantile():

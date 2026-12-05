@@ -1,8 +1,8 @@
 import numpy as np
 
-from lobcp.experiment import prepare_synthetic
-from lobcp.models import make_model
-from lobcp.stream import StreamConfig
+from suretick.experiment import prepare_synthetic
+from suretick.models import make_model
+from suretick.stream import StreamConfig
 
 
 def test_covariate_shift_is_harmless_and_concept_shift_is_harmful():

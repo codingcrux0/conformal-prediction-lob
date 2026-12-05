@@ -248,7 +248,7 @@ function renderCharts() {
   const val = seriesFor("value"), all = val.flatMap((s) => s.values);
   const lo = Math.min(0, ...all), hi = Math.max(0, ...all), pad = (hi - lo) * 0.06 || 1;
   const top = Math.max(Math.abs(lo), Math.abs(hi));
-  const [div, unit] = top >= 2e6 ? [1e6, "M"] : top >= 1e4 ? [1e3, "k"] : [1, ""];
+  const [div, unit] = top >= 1e6 ? [1e6, "M"] : top >= 1e4 ? [1e3, "k"] : [1, ""];
   const axisFmt = (v) => (v === 0 ? "0" : signed(v / div, Math.abs(v / div) < 10 && div > 1 ? 1 : 0) + unit);
   specs.push(["c-val", { series: val, domain: [lo - pad, hi + pad], left: 56, fmt: { axis: axisFmt, tip: (v) => signed(v, 1) + " ticks" }, ref: 0, label: "Cumulative market-maker value of each policy" }]);
   state.charts = [];
@@ -455,7 +455,7 @@ function startPolling() {
     try {
       const r = await fetch(`api/live/state?since=${state.live.count}`);
       renderLive(await r.json());
-    } catch { $("liveMsg").textContent = "Lost contact with the app. Is lobcp still running?"; }
+    } catch { $("liveMsg").textContent = "Lost contact with the app. Is SureTick still running?"; }
   };
   tick();
   state.live.timer = setInterval(tick, 1000);
@@ -567,9 +567,16 @@ async function main() {
   } else {
     $("dataOffline").hidden = false;
   }
-  const [view, arg] = location.hash.slice(1).split("/");
-  if (["sim", "real", "live", "data"].includes(view)) await showView(view, arg);
-  else await showView("sim", view);  // old links: #recurring
+  let started = false;
+  const route = async () => {
+    const [view, arg] = location.hash.slice(1).split("/");
+    if (["sim", "real", "live", "data"].includes(view)) await showView(view, arg);
+    else if (started) return;  // #about, #install: plain page anchors
+    else await showView("sim", view);  // old links: #recurring
+  };
+  await route();
+  started = true;
+  addEventListener("hashchange", route);  // the start buttons, back and forward
   let timer;
   const redraw = () => { renderCharts(); renderLiveCharts(); };
   new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(redraw, 120); }).observe(document.querySelector("main"));

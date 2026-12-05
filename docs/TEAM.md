@@ -6,7 +6,7 @@ and a "done when" line. Tick the box in this file in your pull request when you 
 
 Everyone first (30 minutes):
 - [ ] Set up: `python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,research]"`
-- [ ] Run `pytest` (all green), `lobcp serve` (the app opens in your browser; try all four views) and `python scripts/run_mvp.py` (prints a demo, saves a figure).
+- [ ] Run `pytest` (all green), `suretick serve` (the app opens in your browser; try all four views) and `python scripts/run_mvp.py` (prints a demo, saves a figure).
 - [ ] Read [`LEARN.md`](LEARN.md) sections 1 to 3 and the part about your own modules.
 
 ---
@@ -28,7 +28,7 @@ Owns: `models.py`, `features.py`, `online.py`, `scripts/bench_latency.py`, READM
 
 ## Sarvesh Shrirao — data collection and the real-data pipeline
 
-Owns: `scripts/collect_binance.py`, `src/lobcp/data/binance.py`, `scripts/run_real.py`,
+Owns: `scripts/collect_binance.py`, `src/suretick/data/binance.py`, `scripts/run_real.py`,
 `configs/events.yaml`.
 
 - [ ] **S1. Start your collector TODAY and keep it running until 11 Dec.**
@@ -49,7 +49,7 @@ Owns: `scripts/collect_binance.py`, `src/lobcp/data/binance.py`, `scripts/run_re
       `results/real/summary.md` exists and you can say which windows were skipped and why
       (see `results/real/windows.csv`). Then run `python scripts/build_real_demo.py` so the
       event appears on the app's Real market page, and open a pull request with the new
-      `src/lobcp/web/data/real_*.json` files.
+      `src/suretick/web/data/real_*.json` files.
 
 ## Rushank Bhoir — monitors, conformal layer, evaluation
 

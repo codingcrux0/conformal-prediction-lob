@@ -1,6 +1,6 @@
 import numpy as np
 
-from lobcp.models import make_model, out_of_fold_proba
+from suretick.models import make_model, out_of_fold_proba
 
 
 def test_every_model_returns_three_class_probabilities():

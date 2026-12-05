@@ -1,7 +1,7 @@
 """Local web server for the demo app. Standard library only; binds to localhost by default.
 
 Routes
-    /                        the app (static files from ``lobcp/web``)
+    /                        the app (static files from ``suretick/web``)
     /api/status              {"live": true}: tells the page the server features are available
     POST /api/run            simulate: ?scenario=both&seed=3 (one job at a time)
     POST /api/analyze        analyse an uploaded CSV order book (body = the file): ?step=0.1
@@ -113,7 +113,7 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
     live = live or _Live()
 
     class Handler(BaseHTTPRequestHandler):
-        server_version = "lobcp"
+        server_version = "suretick"
 
         def log_message(self, fmt, *args):  # quiet: one line per API call is plenty
             if self.path.startswith("/api/"):
@@ -160,7 +160,7 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
                     200,
                     sample_csv().encode(),
                     "text/csv; charset=utf-8",
-                    {"Content-Disposition": 'attachment; filename="lobcp-sample-book.csv"'},
+                    {"Content-Disposition": 'attachment; filename="suretick-sample-book.csv"'},
                 )
             if url.path == "/api/job":
                 return self._json(jobs.state())
@@ -235,7 +235,7 @@ def serve(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True, 
     jobs, live = _Jobs(), _Live()
     httpd = ThreadingHTTPServer((host, port), make_handler(WEB_DIR, jobs, live))
     url = f"http://{host}:{httpd.server_address[1]}/"
-    print(f"lobcp is running at {url}  (press Ctrl+C to stop)", flush=True)
+    print(f"suretick is running at {url}  (press Ctrl+C to stop)", flush=True)
     if open_browser:
         threading.Timer(0.4, webbrowser.open, args=(url + page,)).start()
     try:

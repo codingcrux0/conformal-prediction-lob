@@ -2,7 +2,7 @@
 
 ``payload_from_prepared`` runs the policies and returns plain dicts of rolling accuracy,
 rolling coverage, cumulative quote-pull value, event markers and a summary table. The app
-ships with seed-0 results for every simulated scenario (``lobcp build-demo`` regenerates
+ships with seed-0 results for every simulated scenario (``suretick build-demo`` regenerates
 them) and can rebuild any seed, or analyse an uploaded order book, on request.
 """
 
@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from .stream import StreamResult
 
 # The simulation modules (scikit-learn, LightGBM, ...) are imported inside the functions that
-# need them, so `lobcp serve` starts instantly and only loads them when a run is requested.
+# need them, so `suretick serve` starts instantly and only loads them when a run is requested.
 
 WEB_DIR = Path(__file__).parent / "web"
 DATA_DIR = WEB_DIR / "data"

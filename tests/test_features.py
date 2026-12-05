@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 
-from lobcp.data.synthetic import generate, make_scenario
-from lobcp.features import (
+from suretick.data.synthetic import generate, make_scenario
+from suretick.features import (
     DOWN,
     FLAT,
     UP,

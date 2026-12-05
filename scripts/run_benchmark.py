@@ -17,10 +17,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from lobcp.experiment import prepare_synthetic, run_all_policies
-from lobcp.metrics import summarize
-from lobcp.report import markdown_tables, summarize_runs
-from lobcp.stream import StreamConfig
+from suretick.experiment import prepare_synthetic, run_all_policies
+from suretick.metrics import summarize
+from suretick.report import markdown_tables, summarize_runs
+from suretick.stream import StreamConfig
 
 SCENARIOS = ["null", "covariate_only", "concept_only", "both", "recurring"]
 H1_HORIZON = 3000  # a KS alarm "leads to" a perf alarm / accuracy loss within 5 min
