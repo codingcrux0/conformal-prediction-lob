@@ -25,7 +25,7 @@ regime shifts*.
 You need Python 3.10 or newer.
 
 ```bash
-pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
+pip install suretick
 suretick serve
 ```
 

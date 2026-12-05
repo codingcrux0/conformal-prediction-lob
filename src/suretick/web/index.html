@@ -68,7 +68,7 @@
       <p class="intro">The whole system on a real market, right now. It reads Binance's public order book every 100 ms, forecasts the next second, and checks itself one second later. No account or key is used.</p>
       <div id="liveOffline" class="offline" hidden>
         <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
-        <pre><code>pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
+        <pre><code>pip install suretick
 suretick live</code></pre>
       </div>
       <form id="liveForm" class="run" hidden>
@@ -106,7 +106,7 @@ suretick live</code></pre>
       <p class="intro">Analyse your own order book. Upload a CSV and every approach is replayed on it, with the same scoreboard and charts. Nothing leaves your computer.</p>
       <div id="dataOffline" class="offline" hidden>
         <p>Uploading needs the app running on your computer:</p>
-        <pre><code>pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
+        <pre><code>pip install suretick
 suretick serve</code></pre>
         <p>Or in a terminal: <code>suretick analyze your-book.csv</code>.</p>
       </div>
@@ -177,7 +177,7 @@ suretick serve</code></pre>
     <section id="install" class="about">
       <h2>Run it yourself</h2>
       <p>You need Python 3.10 or newer. This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data.</p>
-      <pre><code>pip install git+https://github.com/codingcrux0/conformal-prediction-lob.git
+      <pre><code>pip install suretick
 suretick serve</code></pre>
       <p>The app opens at <code>http://127.0.0.1:8000</code>. Only live mode connects to the internet, to read Binance's public order book.</p>
     </section>
