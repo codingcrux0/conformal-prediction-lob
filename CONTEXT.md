@@ -75,18 +75,21 @@ needs a working build that demonstrates the Minimum Viable scope and any stretch
 Judging weights: technical soundness 25%, problem understanding 20%, novelty 20%, evaluation
 rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
 
-## Current state (4 Dec 2026)
+## Current state (5 Dec 2026)
 
 * Done: pipeline, 7 policies incl. **regime memory**, synthetic benchmark (5 scenarios x 20
   seeds), market-maker **value** metric, false-alarm check, latency benchmark, Binance
   collector + loader + event runner, the app with four views (**Simulations, Real market,
   Live, Your data**), live mode on Binance with shipped models, CSV analysis (app + CLI),
-  Docker, PyPI release workflow, feedback issue form, demo script (`docs/DEMO.md`), 60 tests, CI.
+  Docker, PyPI release workflow (v0.3.0 published, v0.3.1 adds the Live dashboard: eight charts,
+  order book, confusion matrix, 24 statistics, CSV export), project renamed SureTick, feedback
+  issue form, demo script (`docs/DEMO.md`), 61 tests, CI.
 * Running: the Binance collector on Aditya's laptop (restarted 4 Dec 03:46 UTC; gaps in
   `data/README.md`).
 * Next: after NFP (4 Dec 13:30 UTC), FOMC (9 Dec) and CPI (10 Dec): `python
   scripts/build_real_demo.py` and `python scripts/run_real.py --calm 4`, then add the
-  real-data numbers to the README. Owner: enable PyPI trusted publishing, then tag v0.3.0.
+  real-data numbers to the README. The 4 Dec NFP was missed (laptop slept); keep it plugged in
+  with the lid open until after CPI.
 
 ## Decision log
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "suretick"
-version = "0.3.0"
+version = "0.3.1"
 description = "Order book forecasting that knows when it stops working: calibrated, shift-aware, live"
 requires-python = ">=3.10"
 readme = "README.md"

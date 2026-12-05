@@ -1,5 +1,5 @@
 name: Release
-# Push a tag like v0.3.0 to publish that version to PyPI and attach it to a GitHub release.
+# Push a tag like v0.3.1 to publish that version to PyPI and attach it to a GitHub release.
 # Publishing uses PyPI trusted publishing: no password or token is stored anywhere. One-time
 # setup on pypi.org: Account > Publishing > add a pending publisher for this repository,
 # workflow "release.yml", environment "pypi".
