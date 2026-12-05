@@ -516,7 +516,101 @@ function renderLive(s) {
   const events = (s.events || []).filter((e) => e.type !== "refit_start" || s.training).slice(-12).reverse();
   if (!events.length) log.append(html("li", { class: "muted" }, "Nothing yet. Alarms, retraining and model switches appear here."));
   for (const e of events) log.append(html("li", {}, `${e.utc} UTC  ${e.text}`));
+  renderLivePanels(s);
   renderLiveCharts();
+}
+
+const num = (v, d = 0) => (v == null ? "n/a" : Number(v).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }));
+const clock = (sec) => `${Math.floor(sec / 60)} min ${String(Math.floor(sec % 60)).padStart(2, "0")} s`;
+
+function renderLivePanels(s) {
+  // order book ladder: far ask at the top, best bid just under the mid line
+  const book = $("pBook"), b = s.book;
+  book.replaceChildren();
+  if (b) {
+    const most = Math.max(...b.bids.map((r) => r[1]), ...b.asks.map((r) => r[1]), 1e-12);
+    const digits = Math.max(0, Math.min(6, 2 - Math.floor(Math.log10(Math.abs(s.mid || 1) * 1e-4))));
+    const side = (rows, hue) => rows.map(([px, sz]) => {
+      const row = html("div", { class: "row" });
+      const bar = html("i"); bar.style.width = (sz / most) * 100 + "%"; bar.style.background = css(hue);
+      row.append(bar, html("span", {}, px.toFixed(digits)), html("span", {}, num(sz, sz >= 100 ? 0 : sz >= 10 ? 1 : sz >= 1 ? 2 : 4)));
+      return row;
+    });
+    const ladder = html("div", { class: "ladder" });
+    ladder.append(...side([...b.asks].reverse(), "--s2"), html("div", { class: "mid" }, `mid ${s.mid?.toFixed(digits)} · imbalance ${signed(b.imbalance, 2)}`), ...side(b.bids, "--s1"));
+    book.append(ladder);
+  } else book.textContent = "Waiting for data";
+
+  // confusion matrix: rows are what happened, columns the model's top guess
+  const conf = $("pConf"), C = s.confusion || [];
+  conf.replaceChildren();
+  const total = C.flat().reduce((a, v) => a + v, 0);
+  if (total) {
+    const names = ["Down", "Flat", "Up"];
+    const t = html("table", { class: "conf" });
+    const head = html("tr"); head.append(html("th", {}, ""), ...names.map((n) => html("th", {}, "Guess " + n.toLowerCase()))); t.append(head);
+    C.forEach((row, i) => {
+      const sum = row.reduce((a, v) => a + v, 0) || 1, tr = html("tr");
+      tr.append(html("th", {}, "Was " + names[i].toLowerCase()));
+      row.forEach((v, j) => {
+        const td = html("td", { class: i === j ? "hit" : "" });
+        td.style.setProperty("--p", v / sum);
+        td.append(document.createTextNode(num(v)), html("small", {}, pct(v / sum)));
+        tr.append(td);
+      });
+      t.append(tr);
+    });
+    conf.append(t, html("p", { class: "note" }, "Each row adds to 100% of what really happened. The diagonal is a correct top guess."));
+  } else conf.textContent = "Fills in once forecasts have been checked.";
+
+  // answer-set sizes
+  const sizes = $("pSizes"), Z = s.set_sizes || [], tot = Z.reduce((a, v) => a + v, 0);
+  sizes.replaceChildren();
+  if (tot) {
+    const bars = html("div", { class: "bars" });
+    [[1, "1 answer: confident"], [2, "2 answers: not sure"], [3, "3 answers: no idea"], [0, "0 answers: nothing fits"]].forEach(([k, label]) => {
+      const bar = html("div", { class: "bar" }), line = html("b"), fill = html("span", { class: k === 1 ? "" : "hollow" });
+      line.append(html("em", { style: "font-style:normal" }, label), html("em", { style: "font-style:normal" }, `${num(Z[k])} · ${pct(Z[k] / tot)}`));
+      fill.style.width = (Z[k] / tot) * 100 + "%";
+      bar.append(line, fill); bars.append(bar);
+    });
+    sizes.append(bars);
+  } else sizes.textContent = "Fills in once forecasts have been checked.";
+
+  // numbers behind it all
+  const m = s.monitors || {}, lat = s.latency_ms, k = s.counts || {};
+  const share = C.length ? C.map((r) => r.reduce((a, v) => a + v, 0)) : [];
+  const rows = [
+    ["Stream time", clock(s.seconds || 0)],
+    ["Snapshots processed", num(s.steps)],
+    ["Forecasts checked", num(s.matured)],
+    ["Coverage (promise 90%)", pct(s.coverage)],
+    ["Coverage level now (alpha)", s.alpha_t == null ? "n/a" : s.alpha_t.toFixed(3)],
+    ["Top-guess accuracy", pct(s.accuracy)],
+    ["Accuracy when it commits", pct(s.commit_accuracy)],
+    ["“Not sure” share", pct(s.abstention)],
+    ["Price went down / flat / up", tot ? share.map((v) => pct(v / total)).join(" · ") : "n/a"],
+    ["Flat band (ticks)", s.theta == null ? "n/a" : String(s.theta)],
+    ["Whole-step time (mean)", lat ? lat.mean.toFixed(2) + " ms" : "n/a"],
+    ["Whole-step time (99th pct)", lat ? lat.p99.toFixed(2) + " ms" : "n/a"],
+    ["Input monitor (KS)", m.ks == null ? "n/a" : `${m.ks.toFixed(3)} of ${m.ks_limit.toFixed(3)}`],
+    ["Error monitor (CUSUM)", m.cusum == null ? "n/a" : `${m.cusum.toFixed(1)} of ${m.cusum_limit.toFixed(1)}`],
+    ["Calibration set", m.calibration_size == null ? "n/a" : `${num(m.calibration_size)} rows`],
+    ["Effective calibration size", m.effective_size == null ? "n/a" : num(m.effective_size, 0)],
+    ["Calibration reweighted", m.reweighted ? "Yes" : "No"],
+    ["Input alarms", num(k.alarm_feature || 0)],
+    ["Error alarms", num(k.alarm_perf || 0)],
+    ["Reweights", num(k.reweight || 0)],
+    ["Retrains adopted", num(k.refit_new || 0)],
+    ["Retrains rejected", num(k.refit_old || 0)],
+    ["Switches to stored models", num(k.switch || 0)],
+    ["Models stored", num((s.models || []).length)],
+  ];
+  const dl = $("liveStats");
+  dl.replaceChildren();
+  for (const [name, val] of rows) {
+    const d = html("div"); d.append(html("dt", {}, name), html("dd", {}, val)); dl.append(d);
+  }
 }
 
 function renderLiveCharts() {
@@ -537,6 +631,21 @@ function renderLiveCharts() {
     const digits = Math.max(0, 2 - Math.floor(Math.log10(Math.max(hi - lo, 1e-9))));
     group.push(drawChart($("l-price"), { x, series: [{ name: "Mid price", color: css("--s1"), values: pts.map((p) => p.mid) }], domain: [lo, hi], left: 72, fmt: { axis: (v) => v.toFixed(Math.min(digits, 6)), tip: (v) => (v == null ? "n/a" : v.toFixed(Math.min(digits + 1, 6))) }, label: "Live mid price", height: 180 }, group));
   }
+  const at = (id, o) => group.push(drawChart($(id), { x, height: 170, ...o }, group));
+  const vals = pts.map((p) => p.value);
+  const vlo = Math.min(0, ...vals), vhi = Math.max(0, ...vals), vpad = (vhi - vlo) * 0.08 || 1;
+  at("l-value", { series: [{ name: "Market-maker value", color: css("--s1"), values: vals }], domain: [vlo - vpad, vhi + vpad], ref: 0, left: 56, fmt: { axis: (v) => (v === 0 ? "0" : signed(v, Math.abs(vhi - vlo) < 20 ? 1 : 0)), tip: (v) => signed(v, 1) + " ticks" }, label: "Live cumulative market-maker value" });
+  at("l-abst", { series: [{ name: "Not sure", color: css("--s2"), values: pts.map((p) => p.abst) }], domain: [0, 1], fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live share of forecasts where the model abstains" });
+  at("l-size", { series: [{ name: "Average answers", color: css("--s3"), values: pts.map((p) => p.size) }], domain: [0, 3], ref: 1, fmt: { axis: (v) => String(v), tip: (v) => (v == null ? "n/a" : v.toFixed(2)) }, label: "Live average answer set size" });
+  const mon = [
+    { name: "Input monitor", color: css("--s1"), values: pts.map((p) => p.ks) },
+    { name: "Error monitor", color: css("--s2"), dash: "7 4", values: pts.map((p) => p.cusum) },
+  ];
+  const mtop = Math.max(1.2, ...mon.flatMap((m) => m.values.filter((v) => v != null)));
+  at("l-mon", { series: mon, domain: [0, Math.ceil(mtop * 5) / 5], ref: 1, fmt: { axis: (v) => Math.round(v * 100) + "%", tip: (v) => (v == null ? "n/a" : Math.round(v * 100) + "% of alarm level") }, label: "Live monitor levels as a share of their alarm thresholds" });
+  const sprd = pts.map((p) => p.spread);
+  at("l-spread", { series: [{ name: "Spread", color: css("--s4"), values: sprd }], domain: [0, Math.max(2, Math.ceil(Math.max(...sprd.filter((v) => v != null)) * 1.2))], fmt: { axis: (v) => String(v), tip: (v) => (v == null ? "n/a" : v + (v === 1 ? " tick" : " ticks")) }, label: "Live bid-ask spread in ticks" });
+  at("l-imb", { series: [{ name: "Imbalance", color: css("--s1"), values: pts.map((p) => p.imb) }], domain: [-1, 1], ref: 0, fmt: { axis: (v) => signed(v, 1), tip: (v) => signed(v, 2) }, label: "Live order book imbalance" });
   state.live.charts = group;
 }
 
@@ -561,6 +670,8 @@ async function main() {
   buildTabs();
   state.server = await detectServer();
   if (state.server) {
+    $("install").hidden = true;  // the judges are looking at the installed app
+    document.querySelector('.top nav a[href="#install"]').hidden = true;
     setupRun();
     setupUpload();
     setupLive(state.server);

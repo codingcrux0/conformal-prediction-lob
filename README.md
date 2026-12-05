@@ -36,7 +36,7 @@ first (LightGBM needs it; without it the app still opens but cannot train models
 |---|---|
 | **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. |
 | **Real market** | Recorded Bitcoin order books from Binance replayed through every approach. |
-| **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. No account or key. |
+| **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Eight charts, the live order book, a confusion matrix, monitor levels, answer-set sizes, 24 session statistics and a CSV export. No account or key. |
 | **Your data** | Upload an order book CSV and get the same scoreboard and charts. |
 
 From the terminal:
@@ -109,7 +109,7 @@ order book ─► features ─► LightGBM ─► conformal answer set ─► fo
 | **Regime memory.** A bank of past models and instant switching. | A returning regime is fixed in seconds instead of minutes (the delay of retraining on fresh labels). |
 | **Thresholds that respect the data.** Alarm limits come from the data's own autocorrelation and from how uncertain the error baseline is. | A textbook KS test fires on 97% of checks in a calm market. Ours: about one false error alarm per hour. |
 | **A market-maker score.** Forecast quality as adverse-selection ticks. | Turns "accuracy" into the quantity a trading desk cares about. |
-| **Live, with the same guarantees.** The full system on a real exchange feed, 0.06 ms per forecast. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
+| **Live, with the same guarantees.** The full system on a real exchange feed. Features, model and conformal set take 0.06 ms (P99); the whole live step, monitors included, about 0.3 ms alone and up to about 1 ms on a busy laptop, against a 100 ms feed interval. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
 | **No leakage by construction.** Labels reach every learner only after they settle; splits are purged with an embargo. | Prevents the silent look-ahead bugs that fake most backtests. Tests enforce it, live mode included. |
 
 We are not aware of prior work combining shift-type-aware conformal adaptation with a

@@ -11,6 +11,16 @@ Three minutes, one laptop, the app. Rehearse it out loud at least three times.
 4. Keep a second tab on the **Real market** view and a third on **Simulations →
    A harmful regime that comes, goes and returns**.
 
+## What the Live page shows (for the question round)
+
+Scroll down the Live tab: the forecast card and tiles, then eight charts (coverage and
+accuracy, mid price, market-maker value, "not sure" share, answer-set size, how close the
+two alarms are to firing, spread, book imbalance). Under the hood: the order book as it is
+now, a confusion matrix (what happened vs the top guess), answer-set sizes, 24 session
+statistics (including alarms, retrains, stored models, calibration size and processing
+time) and a CSV download of the whole session. The numbers are live: do not quote any of
+them before the session has run for at least 5 minutes.
+
 ## The 3-minute script
 
 **0:00 The problem (30 s).** "A market maker quotes prices all day using short-term
@@ -81,8 +91,11 @@ shift, retraining on Page-Hinkley alarms matches our accuracy; we win on calibra
 Detection now takes about 20–30 s, the price of cutting false alarms to about one per
 hour. Real-data results cover a handful of windows so far.
 
-**How fast is it?** About 0.06 ms per snapshot on one core for features, model and
-conformal set (P99), against a 1 ms budget. Monitors run off the hot path.
+**How fast is it?** The hot path (features, model, conformal set) takes about 0.06 ms
+per snapshot at P99 on one core, against a 1 ms budget. The whole live step, with the
+monitors and bookkeeping, is shown on the Live page under Session statistics: about
+0.3 ms alone, up to about 1 ms on a busy laptop, against 100 ms between snapshots.
+Retraining runs in a background thread.
 
 **Who did what?** Answer as a team: Aditya (forecaster, app, story), Sarvesh (data
 collection, real-data pipeline), Rushank (monitors, conformal layer, evaluation).

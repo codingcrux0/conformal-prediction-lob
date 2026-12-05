@@ -173,3 +173,32 @@ footer a { display: inline-block; padding: 8px 0; }
   .views button { padding: 11px 8px; }
   .score th:first-child, .score td:first-child { position: sticky; left: 0; background: var(--bg); min-width: 130px; }
 }
+
+/* live detail */
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+@media (max-width: 760px) { .chart-grid { grid-template-columns: 1fr; } }
+.chart-grid figure.chart figcaption h3 { font-size: 15px; }
+.chart-grid figure.chart figcaption p { font-size: 13px; min-height: 2.8em; }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; margin-top: 10px; }
+.panel { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--panel); font-size: 13px; font-variant-numeric: tabular-nums; }
+.panel h4 { margin: 0 0 10px; font-size: 14px; }
+.ladder { display: grid; gap: 3px; }
+.ladder .row { position: relative; display: flex; justify-content: space-between; padding: 2px 8px; border-radius: 4px; overflow: hidden; }
+.ladder .row i { position: absolute; inset: 0 auto 0 0; opacity: 0.2; }
+.ladder .row span { position: relative; }
+.ladder .mid { text-align: center; color: var(--muted); padding: 3px 0; font-size: 12px; }
+.conf { width: 100%; border-collapse: collapse; text-align: center; }
+.conf th { font-weight: 400; color: var(--muted); padding: 3px 4px; font-size: 12px; }
+.conf th:first-child { text-align: right; padding-right: 8px; }
+.conf td { padding: 6px 4px; border: 2px solid var(--panel); background: color-mix(in srgb, var(--accent) calc(var(--p) * 70%), transparent); }
+.conf td.hit { font-weight: 650; }
+.conf td small { display: block; color: var(--muted); font-size: 11px; }
+.bars { display: grid; gap: 10px; }
+.bars .bar b { display: flex; justify-content: space-between; font-weight: 400; margin-bottom: 3px; }
+.bars .bar span { display: block; height: 8px; border-radius: 4px; background: var(--accent); }
+.bars .bar span.hollow { background: var(--shift); }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 28px; margin: 10px 0 0; }
+.stats div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+.stats dt { color: var(--muted); }
+.stats dd { margin: 0; font-weight: 600; text-align: right; }
+.export { font-size: 14px; color: var(--muted); margin: 14px 0 0; }

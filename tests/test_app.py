@@ -106,5 +106,6 @@ def test_live_endpoints_validate_and_report(server):
     status, body = request(server, "GET", "/api/live/state")
     assert status == 200 and json.loads(body)["status"] == "stopped"
     assert request(server, "GET", "/api/live/state?since=x")[0] == 400
+    assert request(server, "GET", "/api/live/export.csv")[0] == 404  # nothing running yet
     status, body = request(server, "GET", "/api/status")
     assert "btcusdt" in json.loads(body)["symbols"]

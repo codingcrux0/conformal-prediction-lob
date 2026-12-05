@@ -233,6 +233,15 @@ class LiveEngine:
         self.recent: deque[tuple[bool, bool, bool]] = deque(maxlen=round(60 / STEP_SECONDS))
         self.series: deque[dict] = deque(maxlen=3600)
         self.series_count = 0
+        # detail for the statistics panels: what happened vs the top guess, answer-set sizes, speed
+        self.confusion = np.zeros((3, 3), dtype=int)
+        self.set_sizes = np.zeros(4, dtype=int)
+        self.recent_size: deque[int] = deque(maxlen=round(60 / STEP_SECONDS))
+        self.counts: dict[str, int] = {}
+        self.lat: deque[float] = deque(maxlen=5000)  # seconds spent per snapshot
+        self.book = None
+        self.imbalance = 0.0
+        self.ks_stat = self.ks_limit = None
 
     @classmethod
     def from_saved(cls, art: dict, **kw) -> LiveEngine:
@@ -274,6 +283,7 @@ class LiveEngine:
         self.base += drop
 
     def _event(self, t: int, kind: str, text: str, **extra) -> None:
+        self.counts[kind] = self.counts.get(kind, 0) + 1
         stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
         self.events.append(
             {"s": round(t * STEP_SECONDS, 1), "utc": stamp, "type": kind, "text": text, **extra}
@@ -282,6 +292,7 @@ class LiveEngine:
     # -------------------------------------------------------------------- step
     def step(self, bid_px, bid_sz, ask_px, ask_sz) -> None:
         cfg = self.cfg
+        t0 = time.perf_counter()
         if self.t - self.base >= self.C:
             self._compact()
         t, i = self.t, self._i(self.t)
@@ -289,6 +300,9 @@ class LiveEngine:
         self.X[i] = x
         self.mid[i] = (float(bid_px[0]) + float(ask_px[0])) / 2
         self.half_spread[i] = (float(ask_px[0]) - float(bid_px[0])) / self.tick / 2
+        self.book = (bid_px, bid_sz, ask_px, ask_sz)
+        b, a = float(np.sum(bid_sz)), float(np.sum(ask_sz))
+        self.imbalance = (b - a) / (b + a) if b + a > 0 else 0.0
         if self.first_valid is None and np.isfinite(x).all():
             self.first_valid = t
         if t - cfg.h >= self.base:  # 1. the label of the forecast made h steps ago
@@ -310,6 +324,7 @@ class LiveEngine:
             self._predict(t, x)
         if t % round(1 / STEP_SECONDS) == 0:
             self._record_point(t)
+        self.lat.append(time.perf_counter() - t0)
         self.t += 1
 
     def _predict(self, t: int, x: np.ndarray) -> None:
@@ -347,6 +362,9 @@ class LiveEngine:
             self.n_commit += 1
             self.n_commit_ok += correct
         self.recent.append((covered, correct, abst))
+        self.confusion[int(y), int(p.argmax())] += 1
+        self.set_sizes[int(s.sum())] += 1
+        self.recent_size.append(int(s.sum()))
 
     # --------------------------------------------------------------- reactions
     def _trigger(self, t: int, kind: str, action: str) -> None:
@@ -518,7 +536,9 @@ class LiveEngine:
         ):
             return
         cur = self.X[self._rows(t - cfg.window + 1, t + 1)]
-        if not self.ks.check(cur)[2]:
+        stat, _, alarm = self.ks.check(cur)
+        self.ks_stat, self.ks_limit = float(stat), self.ks.threshold
+        if not alarm:
             return
         self._event(t, "alarm_feature", "Input monitor alarm: the order book looks different")
         if self.pending is None:
@@ -541,9 +561,46 @@ class LiveEngine:
                 "acc": round(sum(c for _, c, _ in r) / len(r), 4) if enough else None,
                 "cov": round(sum(c for c, _, _ in r) / len(r), 4) if enough else None,
                 "value": round(float(self.value), 2),
+                "abst": round(sum(a for _, _, a in r) / len(r), 4) if enough else None,
+                "size": round(sum(self.recent_size) / len(self.recent_size), 3) if self.recent_size else None,
+                "spread": round(2 * float(self.half_spread[self._i(t)]), 2),
+                "imb": round(self.imbalance, 3),
+                "cusum": round(self.cusum.S / self.cusum.threshold, 3) if self.cusum else None,
+                "ks": round(self.ks_stat / self.ks_limit, 3) if self.ks_stat is not None else None,
             }
         )
         self.series_count += 1
+
+    def _latency(self) -> dict | None:
+        if len(self.lat) < 20:
+            return None
+        ms = np.asarray(self.lat) * 1000
+        return {
+            "mean": round(float(ms.mean()), 3),
+            "p99": round(float(np.percentile(ms, 99)), 3),
+            "max": round(float(ms.max()), 3),
+        }
+
+    def _book_levels(self) -> dict | None:
+        if self.book is None:
+            return None
+        bp, bs, ap, as_ = (np.asarray(v, dtype=float) for v in self.book)
+        return {
+            "bids": [[float(p), float(q)] for p, q in zip(bp, bs)],
+            "asks": [[float(p), float(q)] for p, q in zip(ap, as_)],
+            "imbalance": round(self.imbalance, 3),
+        }
+
+    def _monitors(self) -> dict:
+        return {
+            "cusum": round(float(self.cusum.S), 3) if self.cusum else None,
+            "cusum_limit": round(float(self.cusum.threshold), 3) if self.cusum else None,
+            "ks": round(self.ks_stat, 4) if self.ks_stat is not None else None,
+            "ks_limit": round(float(self.ks_limit), 4) if self.ks_limit is not None else None,
+            "calibration_size": int(len(self.cal_scores)) if self.cal_scores is not None else None,
+            "effective_size": round(float(self.calib.ess), 1) if self.calib else None,
+            "reweighted": self.dr is not None,
+        }
 
     def snapshot(self, since: int = 0) -> dict:
         """Everything the live page shows; ``since`` = points the page already has."""
@@ -571,6 +628,12 @@ class LiveEngine:
             "models": [h["name"] for h in self.heads],
             "training": self.job is not None,
             "events": list(self.events)[-40:],
+            "confusion": self.confusion.tolist(),
+            "set_sizes": self.set_sizes.tolist(),
+            "counts": dict(self.counts),
+            "latency_ms": self._latency(),
+            "book": self._book_levels(),
+            "monitors": self._monitors(),
             "series_count": self.series_count,
             "series": list(self.series)[len(self.series) - new :] if new else [],
         }
@@ -635,6 +698,15 @@ class LiveRunner:
             "shipped_model": self.shipped is not None,
             **snap,
         }
+
+    def export_csv(self) -> str:
+        """The charted session, one row per second of stream time, for the judges' spreadsheets."""
+        cols = ("s", "mid", "cov", "acc", "abst", "size", "value", "spread", "imb", "cusum", "ks")
+        with self.lock:
+            rows = list(self.engine.series) if self.engine else []
+        lines = [",".join(cols)]
+        lines += [",".join("" if r.get(c) is None else str(r[c]) for c in cols) for r in rows]
+        return "\n".join(lines) + "\n"
 
     def _thread(self) -> None:
         self._loop = asyncio.new_event_loop()

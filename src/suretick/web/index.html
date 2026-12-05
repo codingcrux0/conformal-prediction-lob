@@ -97,6 +97,35 @@ suretick live</code></pre>
         <figure class="chart" id="l-price">
           <figcaption><h3>The market</h3><p>Mid price, halfway between the best bid and the best ask.</p></figcaption>
         </figure>
+        <div class="chart-grid">
+          <figure class="chart" id="l-value">
+            <figcaption><h3>Would a market maker profit?</h3><p>Cumulative toy score in ticks: each confident forecast pulls a quote, then the next second shows what it saved or cost.</p></figcaption>
+          </figure>
+          <figure class="chart" id="l-abst">
+            <figcaption><h3>How often it says “not sure”</h3><p>Share of forecasts over the last minute with more than one answer.</p></figcaption>
+          </figure>
+          <figure class="chart" id="l-size">
+            <figcaption><h3>Answer set size</h3><p>Average number of answers in the set. The dotted line is 1, a confident forecast.</p></figcaption>
+          </figure>
+          <figure class="chart" id="l-mon">
+            <figcaption><h3>How close the alarms are</h3><p>Each monitor as a share of its alarm threshold. At 100% it fires.</p></figcaption>
+          </figure>
+          <figure class="chart" id="l-spread">
+            <figcaption><h3>Bid-ask spread</h3><p>Gap between the best sell and buy price, in ticks.</p></figcaption>
+          </figure>
+          <figure class="chart" id="l-imb">
+            <figcaption><h3>Book imbalance</h3><p>Above 0 there is more size waiting to buy than to sell in the top five levels.</p></figcaption>
+          </figure>
+        </div>
+        <h3 class="log-title">Under the hood</h3>
+        <div class="panels">
+          <section class="panel"><h4>Order book right now</h4><div id="pBook"></div></section>
+          <section class="panel"><h4>What happened vs the top guess</h4><div id="pConf"></div></section>
+          <section class="panel"><h4>Answer set sizes</h4><div id="pSizes"></div></section>
+        </div>
+        <h3 class="log-title">Session statistics</h3>
+        <dl id="liveStats" class="stats"></dl>
+        <p class="export"><a href="api/live/export.csv" download>Download this session as a CSV</a> (one row per second: price, coverage, accuracy, value, spread and monitor levels).</p>
         <h3 class="log-title">What the system did</h3>
         <ol id="liveLog" class="log"></ol>
       </div>

@@ -10,6 +10,7 @@ Routes
     /api/result              the finished job's JSON
     POST /api/live/start     stream a Binance market: ?symbol=btcusdt (one at a time)
     /api/live/state          the live engine's state: ?since=<chart points already shown>
+    /api/live/export.csv     the running session, one row per second, as a download
     POST /api/live/stop      stop streaming
 """
 
@@ -107,6 +108,11 @@ class _Live:
             runner = self.runner
         return runner.state(since) if runner else {"status": "stopped"}
 
+    def export(self) -> tuple[str, str] | None:
+        with self.lock:
+            runner = self.runner
+        return (runner.symbol, runner.export_csv()) if runner else None
+
 
 def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
     root = web_dir.resolve()
@@ -153,6 +159,17 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
                 except ValueError:
                     return self._json({"error": "since must be an integer"}, 400)
                 return self._json(live.state(since))
+            if url.path == "/api/live/export.csv":
+                out = live.export()
+                if out is None:
+                    return self._json({"error": "no live session to export"}, 404)
+                symbol, text = out
+                return self._send(
+                    200,
+                    text.encode(),
+                    "text/csv; charset=utf-8",
+                    {"Content-Disposition": f'attachment; filename="suretick-live-{symbol}.csv"'},
+                )
             if url.path == "/api/sample.csv":
                 from .analyze import sample_csv
 

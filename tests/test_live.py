@@ -61,6 +61,17 @@ def test_live_engine_learns_then_forecasts(replay):
     json.dumps(seen[16999])  # the page receives this as JSON
 
 
+def test_live_engine_reports_the_detail_panels(replay):
+    eng, seen, _ = replay
+    s = seen[8999]
+    assert np.sum(s["confusion"]) == s["matured"] == sum(s["set_sizes"])
+    assert s["book"]["bids"][0][0] < s["book"]["asks"][0][0] and len(s["book"]["bids"]) == 5
+    assert 0 < s["latency_ms"]["mean"] <= s["latency_ms"]["p99"]
+    assert s["monitors"]["cusum_limit"] > 0 and s["monitors"]["calibration_size"] > 0
+    point = eng.series[-1]
+    assert {"abst", "size", "spread", "imb", "cusum", "ks"} <= set(point)
+
+
 def test_live_engine_never_sees_unmatured_labels(replay):
     _, seen, _ = replay
     assert (seen["unmatured"] == -1).all()
