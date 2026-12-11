@@ -651,6 +651,24 @@ def _levels(side: list, n: int) -> tuple[np.ndarray, np.ndarray]:
     return a[:, 0], a[:, 1]
 
 
+def parse_depth(raw: str | bytes, n: int = LEVELS) -> tuple | None:
+    """Top ``n`` levels from one combined-stream depth message, or None if it is unusable.
+
+    Exchanges occasionally send messages without book data (errors, notices, partial
+    payloads). Live mode must skip those instead of stopping (8 Dec 2026: one such message
+    ended both the recorder and a 2-day live session).
+    """
+    try:
+        d = json.loads(raw)["data"]
+        bp, bs = _levels(d["bids"], n)
+        ap, as_ = _levels(d["asks"], n)
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+    if len(bp) < n or len(ap) < n:
+        return None
+    return bp, bs, ap, as_
+
+
 def infer_tick_from_levels(prices: np.ndarray) -> float:
     gaps = np.round(np.abs(np.diff(np.sort(prices))), 10)
     gaps = gaps[gaps > 0]
@@ -667,7 +685,7 @@ class LiveRunner:
         self.engine: LiveEngine | None = None
         self.status, self.message = "connecting", "Connecting to Binance"
         self.lock = threading.Lock()
-        self.latest = None
+        self.latest, self.skipped = None, 0
         self.last_msg = 0.0
         self.started = datetime.now(timezone.utc)
         self._stop = threading.Event()
@@ -694,6 +712,7 @@ class LiveRunner:
             "symbol": self.symbol,
             "status": self.status,
             "message": self.message,
+            "skipped_messages": self.skipped,
             "started_utc": self.started.strftime("%Y-%m-%d %H:%M UTC"),
             "shipped_model": self.shipped is not None,
             **snap,
@@ -736,17 +755,22 @@ class LiveRunner:
                             raw = await asyncio.wait_for(ws.recv(), timeout=1.0)
                         except asyncio.TimeoutError:
                             continue
-                        d = json.loads(raw)["data"]
-                        bp, bs = _levels(d["bids"], LEVELS)
-                        ap, as_ = _levels(d["asks"], LEVELS)
-                        if len(bp) < LEVELS or len(ap) < LEVELS:
+                        book = parse_depth(raw)
+                        if book is None:  # malformed or thin message: skip it, never die
+                            self.skipped += 1
                             continue
-                        self.latest, self.last_msg = (bp, bs, ap, as_), time.monotonic()
+                        bp, bs, ap, as_ = book
+                        self.latest, self.last_msg = book, time.monotonic()
                         if self.engine is None:
                             self._make_engine(np.r_[bp, ap])
             except (OSError, asyncio.TimeoutError, websockets.WebSocketException) as e:
                 self.status = "reconnecting"
                 self.message = f"Connection lost ({type(e).__name__}); retrying in {backoff:.0f} s"
+                await asyncio.sleep(backoff)
+                backoff = min(backoff * 2, 30)
+            except Exception as e:  # noqa: BLE001 - one bad moment must not end a live session
+                self.status = "reconnecting"
+                self.message = f"Unexpected error ({type(e).__name__}: {e}); retrying in {backoff:.0f} s"
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30)
             finally:

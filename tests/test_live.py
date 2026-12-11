@@ -103,3 +103,53 @@ def test_shipped_model_round_trip(tmp_path):
 
 def test_tick_from_one_snapshot():
     assert infer_tick_from_levels(np.array([100.01, 100.0, 99.99, 100.03, 100.05])) == pytest.approx(0.01)
+
+
+BAD_MESSAGES = [
+    '{"stream": "btcusdt@depth20@100ms", "data": {"bids": [], "asks": []}}',  # no lastUpdateId
+    '{"stream": "btcusdt@depth20@100ms", "data": {"lastUpdateId": 1}}',  # no book
+    '{"result": null, "id": 1}',  # a control reply, not market data
+    '{"error": {"code": 0, "msg": "x"}}',
+    "not json",
+    '{"stream": "btcusdt@depth20@100ms", "data": null}',
+    '{"stream": "btcusdt@depth20@100ms", "data": {"bids": [["1"]], "asks": [["2"]]}}',
+]
+GOOD_MESSAGE = json.dumps(
+    {
+        "stream": "btcusdt@depth20@100ms",
+        "data": {
+            "lastUpdateId": 7,
+            "bids": [[str(100 - i), "1.5"] for i in range(20)],
+            "asks": [[str(101 + i), "2.5"] for i in range(20)],
+        },
+    }
+)
+
+
+@pytest.mark.parametrize("raw", BAD_MESSAGES)
+def test_live_and_recorder_skip_messages_without_book_data(raw):
+    # 8 Dec 2026: one such message stopped the recorder and a two-day live session.
+    from suretick.live import parse_depth
+
+    assert parse_depth(raw) is None
+    assert _recorder().to_line(raw, 0) is None
+
+
+def test_live_and_recorder_read_a_normal_message():
+    from suretick.live import parse_depth
+
+    bp, bs, ap, as_ = parse_depth(GOOD_MESSAGE)
+    assert bp[0] == 100 and ap[0] == 101 and len(bp) == len(ap) == 5
+    sym, line = _recorder().to_line(GOOD_MESSAGE, 123)
+    assert sym == "btcusdt" and json.loads(line)["u"] == 7 and json.loads(line)["r"] == 123
+
+
+def _recorder():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "collect_binance.py"
+    spec = importlib.util.spec_from_file_location("collect_binance", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
