@@ -74,6 +74,9 @@ class StreamConfig:
     # regime bank (policy "regime_bank"): keep past models, switch to the one that fits now
     bank_window: int = 300  # matured steps used to compare models (30 s)
     bank_margin: float = 0.06  # a model must beat the current one by this much (mean score)
+    bank_batch: int = 30  # 3-s blocks for the switch test (labels overlap for h steps)
+    bank_t: float = 3.0  # ... in both halves of the last 2 windows, and this many standard errors
+    bank_dwell: int = 1200  # no new switch within 2 min of the last one (stops ping-pong)
     bank_max: int = 4
 
     def __post_init__(self):
@@ -84,6 +87,33 @@ class StreamConfig:
     def refit_delay(self) -> int:
         """Steps from trigger to refit: the whole new train + cal window must have matured."""
         return self.r_fit + self.embargo + self.r_cal + self.h
+
+
+def bank_pick(scores: np.ndarray, cur: int, cfg: StreamConfig) -> int | None:
+    """Which stored model to switch to, or None to stay.
+
+    ``scores``: (models, rows) nonconformity of each stored model on the latest matured
+    rows (two windows: 60 s). A model must beat the current one by ``bank_margin`` in
+    *each* 30-s half (the gain persists) and by ``bank_t`` standard errors over the whole
+    minute, measured on ``bank_batch``-row blocks (block means are close to independent;
+    single rows are not, because labels overlap for h steps). Without this test two
+    similar models swapped places on noise: 349 switches in 28 hours of live Bitcoin.
+    """
+    n_b = scores.shape[1] // cfg.bank_batch
+    if n_b < 4:
+        return None
+    gain = scores[cur] - scores[:, : n_b * cfg.bank_batch]  # > 0: that model fits better
+    blocks = gain.reshape(len(scores), n_b, cfg.bank_batch).mean(axis=2)
+    half = n_b // 2
+    mean = blocks.mean(axis=1)
+    se = blocks.std(axis=1, ddof=1) / np.sqrt(n_b)
+    clear = (
+        (blocks[:, :half].mean(axis=1) >= cfg.bank_margin)
+        & (blocks[:, half:].mean(axis=1) >= cfg.bank_margin)
+        & (mean >= cfg.bank_t * np.maximum(se, 1e-12))
+    )
+    clear[cur] = False
+    return int(np.argmax(np.where(clear, mean, -np.inf))) if clear.any() else None
 
 
 @dataclass(frozen=True)
@@ -136,6 +166,7 @@ class StreamResult:
     alpha_t: np.ndarray
     monitors: tuple[str, ...] = ()  # alarm kinds this policy can raise
     events: list[dict] = field(default_factory=list)
+    h: int = 10  # label horizon in steps
 
     @property
     def pred(self) -> np.ndarray:
@@ -215,22 +246,23 @@ class _Engine:
         if len(self.bank) > self.cfg.bank_max:  # drop the oldest head that is not in use
             self.bank.pop(next(i for i, b in enumerate(self.bank) if b is not self.head))
 
-    def _head_score(self, head: dict, t: int) -> float:
-        """Mean nonconformity of a head on the latest matured window: lower is better."""
-        w = slice(t - self.cfg.h - self.cfg.bank_window, t - self.cfg.h)
-        return float(lac_scores(head["probs"][w], self.y[w]).mean())
+    def _head_scores(self, head: dict, t: int) -> np.ndarray:
+        """Nonconformity of a head on each row of the last two matured windows: lower is better."""
+        w = slice(t - self.cfg.h - 2 * self.cfg.bank_window, t - self.cfg.h)
+        return lac_scores(head["probs"][w], self.y[w])
 
     def maybe_switch(self, t: int) -> None:
         """If a stored model clearly fits the last 30 s of matured labels better than the
         one in use, switch to it at once (no retraining, no waiting for new labels)."""
         cfg = self.cfg
-        if len(self.bank) < 2 or t - self.last_switch < cfg.bank_window:
+        if len(self.bank) < 2 or t - self.last_switch < max(cfg.bank_window, cfg.bank_dwell):
             return
-        scores = [self._head_score(b, t) for b in self.bank]
-        best = int(np.argmin(scores))
+        scores = np.vstack([self._head_scores(b, t) for b in self.bank])
         cur = next(i for i, b in enumerate(self.bank) if b is self.head)
-        if best == cur or scores[cur] - scores[best] < cfg.bank_margin:
+        best = bank_pick(scores, cur, cfg)
+        if best is None:
             return
+        gain = float(scores[cur].mean() - scores[best].mean())
         self.head = self.bank[best]
         self.model = self.head["model"]
         self.probs[t:] = self.head["probs"][t:]
@@ -248,9 +280,7 @@ class _Engine:
         if self.pending and self.pending["kind"] in ("cusum", "page_hinkley"):
             self.pending = None  # the stored model already fixes what the refit was for
         self.last_switch = t
-        self.events.append(
-            {"t": t, "type": "switch", "kind": "bank", "head": best, "gain": scores[cur] - scores[best]}
-        )
+        self.events.append({"t": t, "type": "switch", "kind": "bank", "head": best, "gain": gain})
 
     def recalibrate(self, now: int) -> None:
         """Keep the model, rebuild the calibration set from the latest matured window."""
@@ -405,7 +435,7 @@ class _Engine:
                 self.run_pending(t)
 
             k = t - start  # 3. regime bank, then feature monitors
-            if p.regime_bank and k % cfg.mon_stride == 0:
+            if p.regime_bank and k % cfg.bank_window == 0:  # non-overlapping 30-s checks
                 self.maybe_switch(t)
             if self.ks and k % cfg.mon_stride == 0:
                 cur = X[t - cfg.window + 1 : t + 1]
@@ -458,4 +488,5 @@ def run_stream(
         alpha_t=eng.alpha_hist,
         monitors=monitors,
         events=eng.events,
+        h=cfg.h,
     )

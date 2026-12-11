@@ -70,7 +70,8 @@ def _step_seconds(raw: pd.DataFrame) -> float | None:
     if "ts" in raw.columns:
         t = pd.to_numeric(raw["ts"], errors="coerce").to_numpy(dtype=float)
     elif "time" in raw.columns:
-        t = pd.to_datetime(raw["time"], errors="coerce", utc=True).astype("int64").to_numpy() / 1e9
+        s = pd.to_datetime(raw["time"], errors="coerce", utc=True)
+        t = (s - s.min()).dt.total_seconds().to_numpy(dtype=float)  # unit-safe (pandas 2 and 3)
     else:
         return None
     d = np.diff(t[np.isfinite(t)])

@@ -49,3 +49,14 @@ def test_analysis_matches_the_app_format():
     for p in d["policies"].values():
         assert len(p["accuracy"]) == len(p["coverage"]) == len(p["value"]) == len(d["x"])
         assert 0 < p["summary"]["all.coverage"] <= 1
+
+
+def test_spacing_from_a_time_column_is_unit_safe():
+    # pandas 3 stores times in microseconds; dividing integers by 1e9 assumed nanoseconds.
+    import pandas as pd
+
+    book = generate(make_scenario("null", n_steps=MIN_ROWS), seed=0).drop(columns=["regime", "ts"])
+    times = pd.Timestamp("2026-12-02T00:00Z") + pd.to_timedelta(range(len(book)), unit="ms") * 100
+    book.insert(0, "time", times.strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+    _, step = read_book_csv(book.to_csv(index=False).encode())
+    assert step == pytest.approx(0.1)

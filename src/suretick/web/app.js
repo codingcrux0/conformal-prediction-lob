@@ -491,7 +491,10 @@ function renderLive(s) {
     prog.firstElementChild.style.width = Math.round((s.progress || 0) * 100) + "%";
     $("liveVerdict").textContent = `Learning this market before forecasting: ${Math.round((s.progress || 0) * 100)}%`;
   } else if (f) {
-    $("liveVerdict").textContent = f.abstain ? `Not sure: the answer set is {${f.set.join(", ")}}, so it abstains.` : `Confident: the price will go ${f.set[0]}.`;
+    const call = (g) => (g === "flat" ? "stay flat" : `go ${g}`);
+    $("liveVerdict").textContent = f.abstain
+      ? `Not sure: the top guess (${f.guess}) is not confident enough to act on. Answer set {${f.set.join(", ")}}.`
+      : `Confident: the price will ${call(f.guess)}. Answer set {${f.set.join(", ")}}.`;
   } else {
     $("liveVerdict").textContent = "Reading the first seconds of the order book.";
   }
@@ -588,6 +591,8 @@ function renderLivePanels(s) {
     ["Coverage level now (alpha)", s.alpha_t == null ? "n/a" : s.alpha_t.toFixed(3)],
     ["Top-guess accuracy", pct(s.accuracy)],
     ["Accuracy when it commits", pct(s.commit_accuracy)],
+    ["Commit promise", m.commit_target == null ? "n/a" : `Right ≥ ${pct(m.commit_target)}`],
+    ["Confidence needed to commit", m.commit_threshold == null ? "Not committing yet" : pct(m.commit_threshold)],
     ["“Not sure” share", pct(s.abstention)],
     ["Price went down / flat / up", tot ? share.map((v) => pct(v / total)).join(" · ") : "n/a"],
     ["Flat band (ticks)", s.theta == null ? "n/a" : String(s.theta)],

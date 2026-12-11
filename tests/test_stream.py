@@ -70,3 +70,23 @@ def test_scenario_shift_labels_are_unique():
 
     labels = [n for _, n in make_scenario("recurring").shifts()]
     assert labels == ["concept", "return", "concept2"]
+
+
+def test_bank_switches_on_a_clear_gain_but_not_on_noise():
+    from suretick.stream import bank_pick
+
+    cfg = StreamConfig()
+    rng = np.random.default_rng(0)
+    n = 2 * cfg.bank_window
+    # Two equally good models, 2,000 checks (16.7 hours of 30-s checks). A switch is flapping.
+    false_switches = 0
+    for _ in range(2000):
+        base = rng.uniform(0, 1, n)
+        noise = np.repeat(rng.normal(0, 0.15, n // cfg.h), cfg.h)  # overlapping labels
+        false_switches += bank_pick(np.vstack([base, base + noise]), 0, cfg) is not None
+    assert false_switches <= 2
+    # A stored model that really fits better (gain 0.15 per row): switch to it.
+    base = rng.uniform(0.3, 1, n)
+    better = base - 0.15 + rng.normal(0, 0.05, n)
+    assert bank_pick(np.vstack([base, better]), 0, cfg) == 1
+    assert bank_pick(np.vstack([base, better]), 1, cfg) is None  # already on the best one

@@ -15,6 +15,8 @@ s(x, y) <= q_hat, i.e. when p_hat(y | x) >= 1 - q_hat.
 
 from __future__ import annotations
 
+from collections import deque
+
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
@@ -99,3 +101,79 @@ class ACI:
 
     def reset(self) -> None:
         self.alpha_t = self.alpha
+
+
+class CommitControl:
+    """When to act on the top guess: a second promise, about commits, next to the set's.
+
+    The answer set promises coverage (90% of sets contain the truth), but a set of two or
+    three answers is no use to a trader, and on live Bitcoin 79-92% of sets were. This layer
+    commits to the top guess when its probability is at least ``lam``, where ``lam`` is the
+    lowest threshold whose commits over the last ``window`` matured forecasts were right at
+    least ``goal`` of the time (with at least ``min_n`` such commits). ``goal`` starts at
+    ``target`` and moves like ACI on every matured commit: a wrong one raises it by
+    ``gamma * target``, a right one lowers it by ``gamma * (1 - target)``, so the long-run
+    accuracy of commits is pulled to ``target`` even when the window's choice was lucky.
+    ``goal`` never drops below ``target``, and while nothing is committed it drifts back
+    towards ``target`` over about one window (otherwise one bad spell could stop commits
+    for good: there would be no right commits to lower it). It uses matured labels only.
+    """
+
+    def __init__(
+        self,
+        target: float = 0.65,
+        window: int = 3000,
+        min_n: int = 50,
+        gamma: float = 0.005,
+        stride: int = 10,
+        max_extra: float = 0.2,
+    ):
+        self.target, self.min_n, self.gamma, self.stride = target, min_n, gamma, stride
+        self.max_goal = min(target + max_extra, 0.99)
+        self.p_hist: deque = deque(maxlen=window)  # top-guess probability of matured forecasts
+        self.ok_hist: deque = deque(maxlen=window)  # was the top guess right
+        self.goal, self.lam, self.since = target, np.inf, 0
+
+    def update(self, p_top: float, correct: bool, committed: bool) -> None:
+        """Feed one matured forecast: its top-guess probability, whether that guess was
+        right, and whether we committed to it."""
+        self.p_hist.append(p_top)
+        self.ok_hist.append(correct)
+        if committed:
+            self.goal += self.gamma * (self.target - float(correct))
+        else:  # no feedback while it holds back: drift back towards target (over ~one window)
+            self.goal -= (self.goal - self.target) / self.p_hist.maxlen
+        self.goal = min(max(self.goal, self.target), self.max_goal)
+        self.since += 1
+        if self.since >= self.stride:
+            self.refresh()
+
+    def refresh(self) -> None:
+        self.since = 0
+        p = np.asarray(self.p_hist, dtype=float)
+        if len(p) < self.min_n:
+            self.lam = np.inf
+            return
+        order = np.argsort(-p, kind="stable")
+        hits = np.cumsum(np.asarray(self.ok_hist, dtype=float)[order])
+        k = np.arange(1, len(p) + 1)
+        ok = (k >= self.min_n) & (hits >= self.goal * k)
+        self.lam = float(p[order][np.flatnonzero(ok)[-1]]) if ok.any() else np.inf
+
+    def commits(self, p_top: float) -> bool:
+        return bool(p_top >= self.lam)
+
+
+def commit_decisions(probs: np.ndarray, y: np.ndarray, start: int, end: int, h: int, **kw) -> np.ndarray:
+    """Replay ``CommitControl`` over rows [start, end): the decision at t uses only labels
+    that matured by t (forecasts made at or before t - h). Rows outside are False."""
+    ctl = CommitControl(**kw)
+    commit = np.zeros(len(y), dtype=bool)
+    p_top = np.nanmax(probs, axis=1, initial=0.0)
+    correct = probs.argmax(axis=1) == y
+    for t in range(start, end):
+        tp = t - h
+        if tp >= start:
+            ctl.update(float(p_top[tp]), bool(correct[tp]), bool(commit[tp]))
+        commit[t] = ctl.commits(float(p_top[t]))
+    return commit

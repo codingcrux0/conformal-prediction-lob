@@ -9,7 +9,8 @@ the replay engine in ``stream.py`` (policy ``regime_bank``):
    100 ms loop never waits for training);
 3. every second, stored models are compared on the last 30 s (regime memory) and the KS
    input monitor runs; an input alarm reweights the calibration data;
-4. the current model predicts and the conformal layer issues an answer set, or abstains.
+4. the current model predicts, the conformal layer issues an answer set, and the commit
+   layer decides whether to act on the top guess (or say "not sure").
 
 Markets with a shipped model (``live_models/<symbol>.json.gz``, trained on recorded Binance
 books) forecast from the first seconds. Other markets are learned from the stream first
@@ -33,12 +34,12 @@ from pathlib import Path
 
 import numpy as np
 
-from .conformal import ACI, Calibrator, DensityRatio, lac_scores
+from .conformal import ACI, Calibrator, CommitControl, DensityRatio, lac_scores
 from .features import theta_balanced, to_class
 from .models import Majority, load_lightgbm, make_model, out_of_fold_proba
 from .monitors import CUSUM, KSMonitor, calibrate_arl0, mean_uncertainty
 from .online import OnlineFeatures
-from .stream import StreamConfig
+from .stream import StreamConfig, bank_pick
 
 MODEL_DIR = Path(__file__).parent / "live_models"
 FEED_URL = "wss://data-stream.binance.vision/stream?streams={symbol}@depth20@100ms"
@@ -225,6 +226,7 @@ class LiveEngine:
         self.job: tuple[Future, dict] | None = None
         self.pool = ThreadPoolExecutor(max_workers=1) if background else None
         self.last_switch = self.last_perf_alarm = -(10**9)
+        self.commit_ctl = CommitControl()
         self.events: deque[dict] = deque(maxlen=200)
         self.current: dict | None = None
         # running scores over every matured forecast, and over the last minute
@@ -317,8 +319,9 @@ class LiveEngine:
             self._start_pending(t)
         if self.head is None:
             self._maybe_warm_up(t)
-        elif t % cfg.mon_stride == 0:  # 3. regime memory, then the input monitor
-            self._maybe_switch(t)
+        elif t % cfg.mon_stride == 0:  # 3. regime memory (every 30 s), then the input monitor
+            if t % cfg.bank_window == 0:
+                self._maybe_switch(t)
             self._check_ks(t)
         if self.head is not None and np.isfinite(x).all():  # 4. forecast
             self._predict(t, x)
@@ -333,11 +336,13 @@ class LiveEngine:
         w = 1.0 if self.dr is None else float(self.dr(x[None])[0])
         s = (1.0 - p) <= self.calib.q_hat(self.aci.alpha_t, w)
         self.probs[i], self.sets[i], self.predicted[i] = p, s, True
-        self.abstain[i] = s.sum() != 1 or not self.ess_ok
+        # The set keeps the coverage promise; the commit layer decides whether to act.
+        self.abstain[i] = not self.commit_ctl.commits(float(p.max())) or not self.ess_ok
         self.current = {
             "probs": p.round(4).tolist(),
             "set": [CLASS_NAMES[c] for c in np.flatnonzero(s)],
             "abstain": bool(self.abstain[i]),
+            "guess": CLASS_NAMES[int(p.argmax())],
         }
 
     def _matured(self, tp: int) -> None:
@@ -345,15 +350,15 @@ class LiveEngine:
         y, s, p = self.y[j], self.sets[j], self.probs[j]
         covered, correct, abst = bool(s[y]), bool(p.argmax() == y), bool(self.abstain[j])
         self.aci.update(not covered)
+        self.commit_ctl.update(float(p.max()), correct, not abst)
         if self.cusum and self.cusum.update(1.0 - p[y]):
             self.last_perf_alarm = self.t
             busy = self.job is not None or (self.pending and self.pending["kind"] == "cusum")
             if not busy:  # one log line per episode; repeats while a refit is on its way are counted
                 self._event(self.t, "alarm_perf", "Error monitor alarm: the model got worse")
             self._trigger(self.t, "cusum", "refit")
-        only = s.sum() == 1
-        mv, hs = self.move[j], self.half_spread[j]
-        self.value += (mv - hs) if only and s[2] else (-mv - hs) if only and s[0] else 0.0
+        guess, mv, hs = int(p.argmax()), self.move[j], self.half_spread[j]
+        self.value += 0.0 if abst else (mv - hs) if guess == 2 else (-mv - hs) if guess == 0 else 0.0
         self.n += 1
         self.n_cov += covered
         self.n_correct += correct
@@ -507,16 +512,16 @@ class LiveEngine:
 
     def _maybe_switch(self, t: int) -> None:
         cfg = self.cfg
-        if len(self.heads) < 2 or t - self.last_switch < cfg.bank_window:
+        if len(self.heads) < 2 or t - self.last_switch < max(cfg.bank_window, cfg.bank_dwell):
             return
-        rows = self._latest_matured(t, cfg.bank_window)
+        rows = self._latest_matured(t, 2 * cfg.bank_window)
         if rows is None:
             return
         X, y = self.X[rows], self.y[rows]
-        scores = [float(lac_scores(h["model"].predict_proba(X), y).mean()) for h in self.heads]
-        best = int(np.argmin(scores))
+        scores = np.vstack([lac_scores(h["model"].predict_proba(X), y) for h in self.heads])
         cur = next(k for k, h in enumerate(self.heads) if h is self.head)
-        if best == cur or scores[cur] - scores[best] < cfg.bank_margin:
+        best = bank_pick(scores, cur, cfg)  # same rule as the replay engine
+        if best is None:
             return
         self.head = self.heads[best]
         self._recalibrate(t)
@@ -600,6 +605,11 @@ class LiveEngine:
             "calibration_size": int(len(self.cal_scores)) if self.cal_scores is not None else None,
             "effective_size": round(float(self.calib.ess), 1) if self.calib else None,
             "reweighted": self.dr is not None,
+            "commit_target": self.commit_ctl.target,
+            "commit_goal": round(float(self.commit_ctl.goal), 4),
+            "commit_threshold": (
+                round(float(self.commit_ctl.lam), 4) if np.isfinite(self.commit_ctl.lam) else None
+            ),
         }
 
     def snapshot(self, since: int = 0) -> dict:

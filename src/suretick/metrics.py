@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .conformal import commit_decisions
 from .stream import StreamResult
 
 UNNECESSARY_DROP = 0.02  # a refit is "unnecessary" if the old model lost < 2 accuracy points
@@ -44,18 +45,35 @@ def quote_value(res: StreamResult, idx: np.ndarray, move: np.ndarray, half_sprea
     return float(v_sets.mean()), float(v_all.mean())
 
 
-def _phase_stats(res: StreamResult, lo: int, hi: int, econ=None) -> dict:
+def commit_value_steps(res: StreamResult, commit: np.ndarray, idx, move, half_spread) -> np.ndarray:
+    """Quote-pull value per step when acting on the commit layer's decisions."""
+    pred, act = res.pred[idx], commit[idx]
+    return np.where(act & (pred == 2), move[idx] - half_spread[idx], 0.0) + np.where(
+        act & (pred == 0), -move[idx] - half_spread[idx], 0.0
+    )
+
+
+def _phase_stats(res: StreamResult, lo: int, hi: int, econ=None, commit=None) -> dict:
     idx = np.arange(lo, hi)
     y = res.y[idx]
     covered = res.sets[idx, y]
     size = res.sets[idx].sum(1)
     keep = ~res.abstain[idx]
     correct = res.pred[idx] == y
-    value = {}
+    value, extra = {}, {}
     if econ is not None:
         value["value"], value["value_argmax"] = quote_value(res, idx, *econ)
+    if commit is not None:  # the commit layer (same rule for every policy)
+        c = commit[idx]
+        extra = {
+            "commit_rate": float(c.mean()),
+            "commit_accuracy": float(correct[c].mean()) if c.any() else float("nan"),
+        }
+        if econ is not None:
+            extra["value_commit"] = float(commit_value_steps(res, commit, idx, *econ).mean())
     return {
         **value,
+        **extra,
         "n": len(idx),
         "coverage": float(covered.mean()),
         "set_size": float(size.mean()),
@@ -89,10 +107,11 @@ def summarize(
     """All per-run metrics in one flat-ish dict (easy to turn into a table).
     ``econ`` = (forward move in ticks, half spread in ticks) per row, for ``value``."""
     out: dict = {"policy": res.policy}
+    commit = commit_decisions(res.probs, res.y, res.start, res.end, res.h)
     for name, lo, hi in phases(res, shifts, during):
-        for k, v in _phase_stats(res, lo, hi, econ).items():
+        for k, v in _phase_stats(res, lo, hi, econ, commit).items():
             out[f"{name}.{k}"] = v
-    whole = _phase_stats(res, res.start, res.end, econ)
+    whole = _phase_stats(res, res.start, res.end, econ, commit)
     out.update({f"all.{k}": v for k, v in whole.items()})
     out["all.coverage_gap"] = whole["coverage"] - (1 - alpha)
 

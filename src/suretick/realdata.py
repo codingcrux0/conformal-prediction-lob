@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from .data.binance import load_book
@@ -55,6 +54,8 @@ def prepare_window(
         return f"feed gaps cover {book['gap'].mean():.1%} of the window"
     n_train = w["train_min"] * STEPS_PER_MIN - 200  # leave room for feature warm-up
     n_cal = w["cal_min"] * STEPS_PER_MIN - cfg.embargo - cfg.h
-    at = int(np.searchsorted(book["time"].astype("int64").to_numpy(), center.value))
+    # Compare timestamps, not integers: pandas 3 stores times in microseconds, while
+    # Timestamp.value is nanoseconds (that mismatch once put every event past the window).
+    at = int(book["time"].searchsorted(center))
     shifts = [(at, label)] if label else []
     return prepare(book, cfg, n_train, n_cal, shifts=shifts, step_seconds=0.1, theta_rule=rules["theta_rule"])
