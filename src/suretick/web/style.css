@@ -1,3 +1,19 @@
+/* Fonts are served from this app (SIL Open Font Licence), so the page looks the same offline. */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("fonts/inter-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+
 :root {
   color-scheme: light;
   --bg: #ffffff;
@@ -12,6 +28,9 @@
   --s3: #0f9d6c;
   --s4: #d18a00;
   --shift: #94a3b8;
+  /* Darker shades of the series colours for small text (4.5:1 on white) */
+  --s2-text: #b8430f;
+  --s3-text: #0a7a53;
 
   /* Liquid Glass tokens (light) */
   --glass-fill: rgba(255, 255, 255, 0.68);
@@ -44,6 +63,8 @@ html.dark {
   --s3: #22c088;
   --s4: #f0a818;
   --shift: #64748b;
+  --s2-text: #f06a35;
+  --s3-text: #22c088;
 
   /* Liquid Glass tokens (dark) */
   --glass-fill: rgba(16, 24, 42, 0.62);
@@ -97,9 +118,8 @@ code { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monos
 /* Light mode: smooth white -> mint-teal radial wash anchored at top center */
 .bg-base {
   background-color: #ffffff;
-  background-image: radial-gradient(125% 125% at 50% 10%, #ffffff 40%, #14b8a6 100%);
+  background-image: radial-gradient(125% 125% at 50% 10%, #ffffff 45%, #d9f2ee 100%);
   background-size: 112% 112%;
-  animation: bgBreath 12s ease-in-out infinite alternate;
 }
 .bg-noise, .bg-grid, .bg-cross { opacity: 0; }
 
@@ -108,15 +128,6 @@ html.dark .bg-base {
   background-color: #000000;
   background-image: linear-gradient(180deg, #000000 0%, #05080f 20%, #032f3a 40%, #0891b2 70%, #22d3ee 100%);
   background-size: 100% 114%;
-  animation: bgBreathDark 10s ease-in-out infinite alternate;
-}
-@keyframes bgBreath {
-  0% { background-position: 50% 0%; }
-  100% { background-position: 50% 100%; }
-}
-@keyframes bgBreathDark {
-  0% { background-position: 0% 0%; }
-  100% { background-position: 0% 100%; }
 }
 html.dark .bg-noise {
   opacity: 0.05;
@@ -129,7 +140,6 @@ html.dark .bg-grid {
     linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px),
     linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
   background-size: 60px 60px;
-  animation: gridDrift 28s linear infinite;
 }
 html.dark .bg-cross {
   opacity: 0.1;
@@ -137,10 +147,6 @@ html.dark .bg-cross {
     linear-gradient(45deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px),
     linear-gradient(-45deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px);
   background-size: 40px 40px;
-}
-@keyframes gridDrift {
-  0% { transform: translate3d(0, 0, 0); }
-  100% { transform: translate3d(60px, 60px, 0); }
 }
 
 /* ---------------- Guideline Fan Preloader ---------------- */
@@ -503,7 +509,7 @@ h1 {
 .live-badge {
   font-size: 11px;
   font-weight: 700;
-  color: var(--s3);
+  color: var(--s3-text);
   padding: 3px 9px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--s3) 14%, transparent);
@@ -519,7 +525,7 @@ h1 {
 .hm-k { display: block; font-size: 11.5px; color: var(--muted); }
 .hm-v { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; margin: 2px 0; }
 .hm-v.accent { color: var(--accent); }
-.hm-v.good { color: var(--s3); }
+.hm-v.good { color: var(--s3-text); }
 .hm small { font-size: 11.5px; color: var(--muted); }
 .hero-regimes { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
 .reg {
@@ -959,7 +965,7 @@ details.table-view[open] .scroll { margin-top: 12px; border-top: 1px solid var(-
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.12em;
-  color: var(--s2);
+  color: var(--s2-text);
   margin-bottom: 6px;
 }
 .ed-display {

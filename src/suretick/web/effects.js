@@ -125,7 +125,6 @@
     }
 
     btn.addEventListener("click", () => {
-      const prevBg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim().toLowerCase();
       const next = current === "dark" ? "light" : "dark";
       current = next;
       try { localStorage.setItem("suretick-theme", next); } catch (e) {}
@@ -135,14 +134,9 @@
       document.documentElement.classList.toggle("light", next !== "dark");
       paintResting(next);
 
-      requestAnimationFrame(() => {
-        const nextBg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
-        document.querySelectorAll("figure.chart svg circle").forEach((c) => c.setAttribute("stroke", nextBg));
-        document.querySelectorAll("figure.chart svg path[stroke-width='2']").forEach((p) => {
-          const fill = (p.getAttribute("fill") || "").trim().toLowerCase();
-          if (fill === prevBg) p.setAttribute("fill", nextBg);
-        });
-      });
+      // The charts read their colours from the theme when they are drawn, so draw them again.
+      if (typeof render === "function") render();
+      if (typeof renderLiveCharts === "function") renderLiveCharts();
 
       if (flight.length > 0) {
         flight.forEach((a) => a.reverse());
@@ -273,20 +267,27 @@
     document.body.classList.add("hero-ready");
 
     if (prefersReduced()) return;
-    const metricEls = document.querySelectorAll(".hero-metrics .hm-v");
-    const specs = [
-      { fmt: (p) => `${Math.round(80 + 9 * p)}–${Math.round(80 + 10 * p)}%` },
-      { fmt: (p) => `~${Math.round(10 * p)} s` },
-      { fmt: (p) => `${Math.round(60 + 13 * p)}–${Math.round(60 + 14 * p)}%` },
-      { fmt: (p) => `${(0.058 * p).toFixed(3)} ms` },
-    ];
+    const metricEls = Array.from(document.querySelectorAll(".hero-metrics .hm-v"));
+    // Each number in the final text counts up from zero; the text itself stays the source of truth.
+    const specs = metricEls.map((el) => {
+      const text = el.textContent;
+      const nums = text.match(/\d+(?:\.\d+)?/g) || [];
+      return { text, nums: nums.map(Number), dec: nums.map((n) => (n.split(".")[1] || "").length) };
+    });
+    const format = (spec, p) => {
+      let i = 0;
+      return spec.text.replace(/\d+(?:\.\d+)?/g, () => {
+        const k = i++;
+        return (spec.nums[k] * p).toFixed(spec.dec[k]);
+      });
+    };
     const t0 = performance.now();
     const dur = 950;
     const step = (now) => {
       const raw = Math.min(1, (now - t0) / dur);
       const p = 1 - Math.pow(1 - raw, 3);
       metricEls.forEach((el, idx) => {
-        if (specs[idx]) el.textContent = specs[idx].fmt(p);
+        el.textContent = raw < 1 ? format(specs[idx], p) : specs[idx].text;
       });
       if (raw < 1) requestAnimationFrame(step);
     };
@@ -297,7 +298,7 @@
   function setupPreloader() {
     const el = document.getElementById("preloader");
     const skip = document.getElementById("preloaderSkip");
-    const replayBtns = [document.getElementById("replayIntro"), document.getElementById("headerReplay")].filter(Boolean);
+    const replayBtns = [document.getElementById("replayIntro")].filter(Boolean);
     if (!el) {
       runHeroChoreography();
       return;
@@ -353,8 +354,16 @@
     if (skip) skip.addEventListener("click", finish);
     el.addEventListener("click", (e) => { if (e.target === el) finish(); });
     replayBtns.forEach((b) => b.addEventListener("click", play));
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !el.hidden) finish(); });
 
-    play();
+    let seen = false;
+    try { seen = sessionStorage.getItem("suretick-intro") === "1"; sessionStorage.setItem("suretick-intro", "1"); } catch (e) {}
+    if (seen) {
+      heroStarted = true;
+      runHeroChoreography();
+    } else {
+      play();
+    }
   }
 
   // ------------------------------------------------------------------ 5. Animated SVG Chart Wipe (without touching app.js!)

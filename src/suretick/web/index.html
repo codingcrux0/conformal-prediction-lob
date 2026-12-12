@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SureTick: a market forecast that knows when it stops working</title>
   <meta name="description" content="Order book forecasting with honest uncertainty. It notices when the market changes, tells harmless changes from harmful ones, and only retrains when it must.">
-  <meta name="theme-color" content="#070b14">
+  <meta name="theme-color" content="#ffffff">
   <meta property="og:type" content="website">
   <meta property="og:title" content="SureTick: a market forecast that knows when it stops working">
   <meta property="og:description" content="Order book forecasts with honest uncertainty. Watch it run live on Binance, replay a real market, or try your own data.">
@@ -13,14 +13,12 @@
   <meta property="og:url" content="https://codingcrux0.github.io/conformal-prediction-lob/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script>
     (function () {
       try {
         var saved = localStorage.getItem("suretick-theme");
-        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        var dark = saved === "dark";
         document.documentElement.classList.toggle("dark", dark);
         document.documentElement.classList.toggle("light", !dark);
       } catch (e) {}
@@ -29,7 +27,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Theme-Specific Backgrounds (Dark: @jatin-yadav05 pattern; Light: @meghtrix mint-bottom) -->
+  <!-- Backgrounds: a soft white wash in light mode, a dark gradient with grain and grid in dark mode -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="bg-base"></div>
     <div class="bg-noise"></div>
@@ -37,7 +35,7 @@
     <div class="bg-cross"></div>
   </div>
 
-  <!-- Guideline Fan Preloader (plays once per session, instant skip) -->
+  <!-- Intro (plays once per browser session, can be skipped) -->
   <div id="preloader" class="preloader" hidden aria-hidden="true">
     <div class="pre-guides">
       <span class="pre-line h t"></span>
@@ -47,15 +45,15 @@
     </div>
     <div class="pre-stage">
       <div class="pre-fan">
-        <div class="pre-card c1"><span>01</span><b>Calm Regime</b><small>90% conformal baseline</small></div>
-        <div class="pre-card c2"><span>02</span><b>Covariate P(x)</b><small>Density-ratio reweight</small></div>
-        <div class="pre-card c3"><span>03</span><b>Concept P(y|x)</b><small>CUSUM harmful alarm</small></div>
-        <div class="pre-card c4"><span>04</span><b>Regime Memory</b><small>Instant head switch</small></div>
+        <div class="pre-card c1"><span>01</span><b>Calm market</b><small>Honest 90% answer sets</small></div>
+        <div class="pre-card c2"><span>02</span><b>Inputs change</b><small>Reweight, keep the model</small></div>
+        <div class="pre-card c3"><span>03</span><b>Rules change</b><small>Alarm, then retrain</small></div>
+        <div class="pre-card c4"><span>04</span><b>Regime returns</b><small>Switch to a stored model</small></div>
       </div>
       <div class="pre-wordmark">
-        <span class="pre-kicker">TECHFEST IIT BOMBAY · PERCEPTRON 2026</span>
+        <span class="pre-kicker">IITB–OPTIVER PERCEPTRON HACKATHON 2026</span>
         <strong>SURETICK</strong>
-        <span class="pre-sub">Calibrated Under Regime Shift</span>
+        <span class="pre-sub">A forecast that knows when it stops working</span>
       </div>
     </div>
     <button type="button" id="preloaderSkip" class="pre-skip">Skip intro →</button>
@@ -70,7 +68,7 @@
           </svg>
         </span>
         <span>SureTick</span>
-        <span class="brand-badge">LOB · ACI</span>
+        <span class="brand-badge">Order book</span>
       </a>
       <div class="top-right">
         <nav>
@@ -79,15 +77,14 @@
           <a href="#install">Install</a>
           <a href="https://github.com/codingcrux0/conformal-prediction-lob" target="_blank" rel="noreferrer">GitHub</a>
         </nav>
-        <button type="button" id="headerReplay" class="nav-intro-btn" title="Replay preloader animation">Intro</button>
         <!-- Sun/Moon Sky Theme Toggle -->
         <button
           id="themeToggle"
           type="button"
           class="theme-toggle"
           data-slot="theme-toggle"
-          aria-label="Switch theme"
-          title="Toggle light / dark theme"
+          aria-label="Switch to dark theme"
+          title="Switch between light and dark"
         >
           <span id="nightSky" class="sky night" aria-hidden="true">
             <span class="star" data-star style="left:24%;top:22%;width:3.2px;height:3.2px"></span>
@@ -134,35 +131,35 @@
 
       <aside class="hero-glass glass-surface" aria-label="System highlights">
         <div class="hero-glass-head">
-          <span>Shift-Type-Aware Telemetry</span>
-          <span class="live-badge">90% Conformal Promise</span>
+          <span>At a glance</span>
+          <span class="live-badge">Promise: 90% coverage</span>
         </div>
         <div class="hero-metrics">
           <div class="hm">
-            <span class="hm-k">Coverage During Shift</span>
-            <strong class="hm-v accent">89–90%</strong>
-            <small>ACI + weighted calibration</small>
+            <span class="hm-k">Coverage when a harmful regime returns</span>
+            <strong class="hm-v accent">90%</strong>
+            <small>A model that never updates: 62%</small>
           </div>
           <div class="hm">
-            <span class="hm-k">Harmful Shift Delay</span>
-            <strong class="hm-v">~10 s</strong>
-            <small>100% detected via CUSUM</small>
+            <span class="hm-k">Time to notice a harmful change</span>
+            <strong class="hm-v">14–18 s</strong>
+            <small>Noticed in 100% of simulated runs</small>
           </div>
           <div class="hm">
-            <span class="hm-k">Commit Accuracy</span>
-            <strong class="hm-v good">73–74%</strong>
-            <small>Singleton conformal sets</small>
+            <span class="hm-k">Commit promise</span>
+            <strong class="hm-v good">65%</strong>
+            <small>It acts only when recently right at least this often</small>
           </div>
           <div class="hm">
-            <span class="hm-k">Hot-Path P99</span>
+            <span class="hm-k">Time per forecast (slowest 1%)</span>
             <strong class="hm-v">0.058 ms</strong>
-            <small>Single-core (&lt; 1 ms budget)</small>
+            <small>One core, against a 1 ms budget</small>
           </div>
         </div>
         <div class="hero-regimes">
-          <span class="reg r-calm"><i></i>Calm · Online ACI</span>
-          <span class="reg r-cov"><i></i>P(x) · Reweight</span>
-          <span class="reg r-con"><i></i>P(y|x) · Refit / Switch</span>
+          <span class="reg r-calm"><i></i>Calm: keep going</span>
+          <span class="reg r-cov"><i></i>Inputs change: reweight</span>
+          <span class="reg r-con"><i></i>Rules change: retrain or switch</span>
         </div>
       </aside>
     </section>
@@ -358,14 +355,14 @@ suretick serve</code></pre>
       </div>
     </section>
 
-    <section id="team" class="about editorial-section" aria-label="Authors and research background">
+    <section id="team" class="about editorial-section" aria-label="The team and the research behind it">
       <div class="editorial-head">
         <div>
-          <span class="ed-kicker">AUTHORS &amp; RESEARCH JOURNAL · VOL. 01 · 2026</span>
+          <span class="ed-kicker">THE TEAM</span>
           <h2 class="ed-display">Triple torrent</h2>
         </div>
         <a class="ed-link glass-surface" href="https://github.com/codingcrux0/conformal-prediction-lob" target="_blank" rel="noreferrer">
-          <span>Read codebase &amp; paper abstract</span>
+          <span>Read the code</span>
           <span aria-hidden="true">↗</span>
         </a>
       </div>
@@ -373,7 +370,7 @@ suretick serve</code></pre>
       <div class="editorial-grid">
         <div class="ed-manifesto glass-surface">
           <span class="ed-mono">THEME 3 · PROBLEM 4 · IITB–OPTIVER PERCEPTRON 2026</span>
-          <p class="ed-quote">“Silent degradation is non-stationarity: detection, adaptation, and uncertainty must work together under delayed supervision.”</p>
+          <p class="ed-quote">The problem in one line: a market can change without warning, so detecting the change, adapting to it and staying honest about uncertainty have to work together, even though the true answer only arrives a second later.</p>
           <div class="ed-refs">
             <div class="ed-ref">
               <span>[01]</span>
@@ -385,7 +382,7 @@ suretick serve</code></pre>
             </div>
             <div class="ed-ref">
               <span>[03]</span>
-              <div><b>Weighted Conformal &amp; CUSUM</b><small>Tibshirani et al. (2019) · density-ratio reweighting vs. ARL<sub>0</sub>-calibrated harm detection</small></div>
+              <div><b>Weighted conformal prediction</b><small>Tibshirani et al. (2019) · reweights the calibration data when only the inputs have changed</small></div>
             </div>
           </div>
         </div>
@@ -396,9 +393,9 @@ suretick serve</code></pre>
             <div class="ed-author-body">
               <div class="ed-author-top">
                 <h3>Aditya Rai</h3>
-                <span class="ed-role">Team Lead · Hot Path</span>
+                <span class="ed-role">Lead · Forecaster and latency</span>
               </div>
-              <p>LightGBM direction forecaster, persistence &amp; logistic baselines, microsecond incremental features, and &lt; 1 ms CPU latency benchmarking.</p>
+              <p>The LightGBM forecaster, the simple baselines it is compared against, order book features that update incrementally, and the latency benchmark (0.058 ms at P99).</p>
             </div>
           </article>
 
@@ -407,9 +404,9 @@ suretick serve</code></pre>
             <div class="ed-author-body">
               <div class="ed-author-top">
                 <h3>Sarvesh Shrirao</h3>
-                <span class="ed-role">Real-Time Data</span>
+                <span class="ed-role">Data and real events</span>
               </div>
-              <p>Redundant Binance WebSocket depth collectors (<code>@depth20@100ms</code>), gap-aware 100 ms grid alignment, and frozen macro event studies.</p>
+              <p>Binance order book collectors (<code>depth20@100ms</code>) running on two laptops, the regular 100 ms time grid, and the real-event studies with rules fixed in advance.</p>
             </div>
           </article>
 
@@ -418,9 +415,9 @@ suretick serve</code></pre>
             <div class="ed-author-body">
               <div class="ed-author-top">
                 <h3>Rushank Bhoir</h3>
-                <span class="ed-role">Monitors &amp; Conformal</span>
+                <span class="ed-role">Monitors and conformal</span>
               </div>
-              <p>Permutation-calibrated KS &amp; Domain AUC monitors, ARL<sub>0</sub> CUSUM detector, weighted ACI conformal layer, and bootstrap evaluation.</p>
+              <p>The shift monitors (KS and domain-classifier tests with thresholds calibrated on the data), the CUSUM harm detector, the adaptive conformal layer, and the benchmark with bootstrap intervals.</p>
             </div>
           </article>
         </div>

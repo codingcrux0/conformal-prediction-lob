@@ -134,3 +134,15 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   without it and training explains the one-line fix (`brew install libomp`).
 * **Shipped live models are text, not pickles**: LightGBM's own model format inside gzipped
   JSON, so loading a model file can never execute code.
+* **Liquid-glass frontend merged (12 Dec)**: Sarvesh's redesign (`index.html`, `style.css`,
+  new `effects.js`; `app.js` untouched) is in. Fixes made on top: light theme by default (dark
+  only when the visitor switches, remembered), fonts served from `web/fonts/` instead of
+  Google Fonts (works offline; in the wheel via package-data), intro plays once per browser
+  session with Esc to skip, hero numbers rewritten to ones the README backs (90% vs 62%
+  static, 14-18 s detection, 65% commit promise as a target, 0.058 ms P99; the count-up now
+  reads its final values from the page text), plain-language copy and team roles that match
+  `docs/TEAM.md`, charts redrawn on theme change, no endless background animation, text
+  colours darkened for 4.5:1 contrast. Still to do: replay mode, commit-layer scoreboards,
+  real-events timeline; the 65% hero figure becomes a measured one after the benchmark rerun.
+  Design sources credited in `style.css`/`effects.js` comments need their licences confirmed
+  with Sarvesh.
