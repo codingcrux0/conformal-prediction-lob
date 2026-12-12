@@ -1124,3 +1124,28 @@ body.hero-ready .hero-stagger {
   .hero-stagger, .reveal { opacity: 1 !important; transform: none !important; animation: none !important; transition: none !important; }
   * { scroll-behavior: auto; }
 }
+
+/* ---------------- Update notice and version ---------------- */
+.update-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.update-bar button {
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.update-bar button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ver { font-size: 12.5px; color: var(--muted); }

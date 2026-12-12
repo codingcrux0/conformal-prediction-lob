@@ -4,7 +4,7 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ["src/suretick/web/**", ".github/workflows/pages.yml"]
+    paths: ["src/suretick/web/**", "scripts/stamp_web.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp this build into the page and its scripts
+        run: python scripts/stamp_web.py src/suretick/web "${GITHUB_SHA::10}"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: src/suretick/web

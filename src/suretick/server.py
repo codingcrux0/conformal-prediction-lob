@@ -2,7 +2,8 @@
 
 Routes
     /                        the app (static files from ``suretick/web``)
-    /api/status              {"live": true}: tells the page the server features are available
+    /api/status              {"live": true, "version", "update"}: the server features are available,
+                             the running version, and a newer release on PyPI if there is one
     POST /api/run            simulate: ?scenario=both&seed=3 (one job at a time)
     POST /api/analyze        analyse an uploaded CSV order book (body = the file): ?step=0.1
     /api/sample.csv          an example CSV to try the upload with
@@ -25,7 +26,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import __version__
 from .demo import SCENARIOS, WEB_DIR, build_payload
+from .updates import UpdateNotice
 
 MAX_UPLOAD = 150 * 2**20
 
@@ -114,7 +117,7 @@ class _Live:
         return (runner.symbol, runner.export_csv()) if runner else None
 
 
-def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
+def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: UpdateNotice | None = None):
     root = web_dir.resolve()
     live = live or _Live()
 
@@ -148,6 +151,8 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
                 return self._json(
                     {
                         "live": True,
+                        "version": __version__,
+                        "update": notice.available if notice else None,
                         "scenarios": list(SCENARIOS),
                         "symbols": list(SYMBOLS),
                         "shipped_models": shipped,
@@ -249,8 +254,8 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None):
 
 
 def serve(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True, page: str = "") -> None:
-    jobs, live = _Jobs(), _Live()
-    httpd = ThreadingHTTPServer((host, port), make_handler(WEB_DIR, jobs, live))
+    jobs, live, notice = _Jobs(), _Live(), UpdateNotice()
+    httpd = ThreadingHTTPServer((host, port), make_handler(WEB_DIR, jobs, live, notice))
     url = f"http://{host}:{httpd.server_address[1]}/"
     print(f"suretick is running at {url}  (press Ctrl+C to stop)", flush=True)
     if open_browser:

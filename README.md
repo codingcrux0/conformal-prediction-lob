@@ -47,8 +47,11 @@ suretick sample-data book.csv          # an example order book CSV
 suretick analyze book.csv              # analyse an order book without the browser
 ```
 
-Only live mode uses the internet, to read Binance's public order book. The server only
-accepts connections from your own computer.
+Live mode uses the internet to read Binance's public order book. On start the app also asks
+PyPI once, in the background, whether a newer release exists, and shows a notice with the update
+command if so (`pip install -U suretick`). That request sends nothing about you or your data;
+set `SURETICK_NO_UPDATE_CHECK=1` to turn it off. The server only accepts connections from your
+own computer.
 
 <details>
 <summary>Docker, and running from a clone (tests, research scripts)</summary>

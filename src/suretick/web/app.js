@@ -4,6 +4,23 @@
 // windows. If "api/status" answers, the local server is running and the page also offers
 // new seeds, live mode and analysis of the visitor's own data.
 
+// Stamped with the commit id on every GitHub Pages deploy (scripts/stamp_web.py); "dev" when run locally.
+const BUILD = "dev";
+
+// GitHub Pages lets browsers keep files for a few minutes, so right after a deploy a visitor can hold
+// the old page with this new script. The page names its build in a meta tag; when the two differ, load
+// the page once more under a fresh address, which skips the cache. Once per build, so it can never loop.
+const STALE = (() => {
+  const meta = document.querySelector('meta[name="suretick-build"]');
+  if (!meta || meta.content === BUILD) return false;
+  try {
+    if (sessionStorage.getItem("suretick-reloaded") === BUILD) return false;
+    sessionStorage.setItem("suretick-reloaded", BUILD);
+  } catch { return false; }
+  location.replace(`${location.pathname}?build=${BUILD}${location.hash}`);
+  return true;
+})();
+
 const NS = "http://www.w3.org/2000/svg";
 const ORDER = ["regime_bank", "shift_aware", "ks_retrain", "static"];
 const SLOT = { regime_bank: "--s1", shift_aware: "--s2", ks_retrain: "--s3", static: "--s4" };
@@ -306,7 +323,7 @@ async function loadScenario(name) {
   state.scenario = name;
   setHash("sim/" + name);
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.s === name)));
-  state.data = await (await fetch(`data/${name}_seed0.json`)).json();
+  state.data = await (await fetch(`data/${name}_seed0.json`, { cache: "no-cache" })).json();
   if (state.view === "sim") render();
 }
 
@@ -317,7 +334,7 @@ async function showReal(id) {
   state.real = w.id;
   setHash("real/" + w.id);
   document.querySelectorAll("#realTabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.r === w.id)));
-  state.data = await (await fetch(`data/real_${w.id}.json`)).json();
+  state.data = await (await fetch(`data/real_${w.id}.json`, { cache: "no-cache" })).json();
   if (state.view === "real") render();
 }
 
@@ -665,16 +682,31 @@ async function detectServer() {
   } catch { return null; }
 }
 
+// The installed app says which version it is, and when PyPI has a newer one how to get it.
+function showVersion(s) {
+  if (s.version) { $("ver").textContent = `Version ${s.version}`; $("ver").hidden = false; }
+  let dismissed = false;
+  try { dismissed = sessionStorage.getItem("suretick-update-dismissed") === s.update; } catch { /* private mode */ }
+  if (!s.update || dismissed) return;
+  $("updateMsg").textContent = `Version ${s.update} is available, and you have ${s.version}. To update, run: pip install -U suretick`;
+  $("updateBar").hidden = false;
+  $("updateClose").addEventListener("click", () => {
+    $("updateBar").hidden = true;
+    try { sessionStorage.setItem("suretick-update-dismissed", s.update); } catch { /* private mode */ }
+  });
+}
+
 async function main() {
   const [index, realIndex] = await Promise.all([
-    fetch("data/index.json").then((r) => r.json()),
-    fetch("data/real_index.json").then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    fetch("data/index.json", { cache: "no-cache" }).then((r) => r.json()),
+    fetch("data/real_index.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : [])).catch(() => []),
   ]);
   state.index = index;
   state.realIndex = realIndex;
   buildTabs();
   state.server = await detectServer();
   if (state.server) {
+    showVersion(state.server);
     $("install").hidden = true;  // the judges are looking at the installed app
     document.querySelector('.top nav a[href="#install"]').hidden = true;
     setupRun();
@@ -698,4 +730,4 @@ async function main() {
   new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(redraw, 120); }).observe(document.querySelector("main"));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { render(); renderLiveCharts(); });
 }
-main();
+if (!STALE) main();

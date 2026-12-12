@@ -5,6 +5,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
+from suretick import __version__
 from suretick.demo import DATA_DIR, SCENARIOS, WEB_DIR, build_payload
 from suretick.server import _Jobs, make_handler
 
@@ -33,7 +34,11 @@ def test_app_pages_and_status(server):
     for asset in ("/style.css", "/app.js", "/data/index.json"):
         assert request(server, "GET", asset)[0] == 200
     status, body = request(server, "GET", "/api/status")
-    assert status == 200 and json.loads(body)["live"] is True
+    info = json.loads(body)
+    assert status == 200 and info["live"] is True
+    assert info["version"] == __version__ and info["update"] is None  # no update check in the test server
+    for asset in ("/effects.js", "/fonts/inter-latin.woff2", "/fonts/jetbrains-mono-latin.woff2"):
+        assert request(server, "GET", asset)[0] == 200
     assert json.loads(request(server, "GET", "/api/job")[1])["state"] == "idle"
 
 

@@ -1,0 +1,48 @@
+import importlib.util
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+from suretick.demo import WEB_DIR
+
+SCRIPT = Path(__file__).parents[1] / "scripts" / "stamp_web.py"
+spec = importlib.util.spec_from_file_location("stamp_web", SCRIPT)
+stamp_web = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(stamp_web)
+
+
+def _ids(web):
+    html, js = (web / "index.html").read_text(), (web / "app.js").read_text()
+    return (
+        re.findall(r'name="suretick-build" content="([^"]+)"', html),
+        set(re.findall(r"\?v=([0-9a-z]+)", html)),
+        re.findall(r'const BUILD = "([^"]+)"', js),
+    )
+
+
+def test_the_source_files_carry_matching_placeholders():
+    meta, links, js = _ids(WEB_DIR)
+    assert meta == ["dev"] and js == ["dev"] and links == {"dev"}
+
+
+def test_every_script_and_stylesheet_is_versioned():
+    html = (WEB_DIR / "index.html").read_text()
+    for name in ("style.css", "app.js", "effects.js"):
+        assert f"{name}?v=dev" in html
+
+
+def test_stamping_puts_one_id_everywhere_and_leaves_the_source_alone(tmp_path):
+    web = tmp_path / "web"
+    shutil.copytree(WEB_DIR, web)
+    stamp_web.stamp(web, "a1b2c3d4e5")
+    assert _ids(web) == (["a1b2c3d4e5"], {"a1b2c3d4e5"}, ["a1b2c3d4e5"])
+    assert _ids(WEB_DIR)[0] == ["dev"]
+    with pytest.raises(SystemExit):  # stamping twice means something is wrong
+        stamp_web.stamp(web, "ffffffffff")
+
+
+def test_stamping_refuses_a_bad_build_id(tmp_path):
+    with pytest.raises(SystemExit):
+        stamp_web.stamp(tmp_path, "dev; rm -rf /")

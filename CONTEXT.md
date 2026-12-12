@@ -146,3 +146,12 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   real-events timeline; the 65% hero figure becomes a measured one after the benchmark rerun.
   Design sources credited in `style.css`/`effects.js` comments need their licences confirmed
   with Sarvesh.
+* **Updates reach everyone without breaking (12 Dec)**: (1) every Pages deploy stamps the commit
+  id into the page and `app.js` (`scripts/stamp_web.py`, called by `pages.yml`; "dev" in the
+  source, a test keeps the placeholders matched). A browser that holds an old page with the new
+  script reloads once under `?build=<id>` (once per build, so no loop); scripts and CSS carry
+  `?v=<id>`; shipped data is fetched with `no-cache`. (2) Installed apps send `no-store`, so an
+  install always shows its own matching frontend; old installs are unaffected by new releases.
+  (3) `updates.py`: one background request to PyPI at start, shown as a dismissible notice and a
+  footer version; off with `SURETICK_NO_UPDATE_CHECK=1`. Only versions from 0.3.2 on can show the
+  notice. Release = bump version in `pyproject.toml` and `__init__.py`, push a `v` tag.
