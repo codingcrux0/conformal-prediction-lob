@@ -17,6 +17,7 @@ Routes
 
 from __future__ import annotations
 
+import errno
 import json
 import mimetypes
 import threading
@@ -253,9 +254,35 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
     return Handler
 
 
-def serve(host: str = "127.0.0.1", port: int = 8000, open_browser: bool = True, page: str = "") -> None:
+def bind(host: str, port: int, handler, fallback: bool = False) -> ThreadingHTTPServer:
+    """Open the server on ``port``. When it is busy (usually another SureTick still running), take the
+    next free port if ``fallback`` is set (the default port), otherwise stop with a plain message."""
+    for candidate in range(port, port + (20 if fallback else 1)):
+        try:
+            httpd = ThreadingHTTPServer((host, candidate), handler)
+        except OSError as e:
+            if e.errno != errno.EADDRINUSE:
+                raise
+            continue
+        if candidate != port:
+            print(f"Port {port} is in use (is SureTick already running?), so this copy uses {candidate}.")
+        return httpd
+    raise SystemExit(
+        f"Port {port} is already in use, most likely by another SureTick that is still running. "
+        f"Open http://{host}:{port}/ to use it, or start this one on another port: "
+        f"suretick serve --port {port + 10}"
+    )
+
+
+def serve(
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    open_browser: bool = True,
+    page: str = "",
+    fallback: bool = False,
+) -> None:
     jobs, live, notice = _Jobs(), _Live(), UpdateNotice()
-    httpd = ThreadingHTTPServer((host, port), make_handler(WEB_DIR, jobs, live, notice))
+    httpd = bind(host, port, make_handler(WEB_DIR, jobs, live, notice), fallback)
     url = f"http://{host}:{httpd.server_address[1]}/"
     print(f"suretick is running at {url}  (press Ctrl+C to stop)", flush=True)
     if open_browser:

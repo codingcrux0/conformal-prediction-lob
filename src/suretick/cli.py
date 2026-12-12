@@ -19,7 +19,7 @@ from . import __version__
 
 def _add_server_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--host", default="127.0.0.1", help="default 127.0.0.1 (this computer only)")
-    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--port", type=int, default=None, help="default 8000, or the next free one")
     p.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
 
 
@@ -106,9 +106,10 @@ def main(argv: list[str] | None = None) -> int:
         page = f"#live/{args.symbol.lower()}"
     serve(
         host=getattr(args, "host", "127.0.0.1"),
-        port=getattr(args, "port", 8000),
+        port=getattr(args, "port", None) or 8000,
         open_browser=not getattr(args, "no_browser", False),
         page=page,
+        fallback=getattr(args, "port", None) is None,
     )
     return 0
 

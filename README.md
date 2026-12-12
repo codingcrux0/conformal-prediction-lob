@@ -44,6 +44,7 @@ If the install fails on a Mac:
 | `No matching distribution found` | Apple's built-in Python is 3.9, too old | `brew install python`, then use `python3` from Homebrew in the recipe |
 | `externally-managed-environment` | Homebrew's Python refuses global installs | Use the recipe above |
 | `command not found: suretick` | The environment is not active | Run the `source` line again |
+| `Address already in use` (versions before 0.3.3) | Another SureTick is still running on port 8000 | Open `http://127.0.0.1:8000/`, or add `--port 8010`. From 0.3.3 the app moves to the next free port by itself |
 
 | View | What you see |
 |---|---|

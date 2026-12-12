@@ -1,7 +1,7 @@
 import http.client
 import json
 import threading
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
@@ -114,3 +114,22 @@ def test_live_endpoints_validate_and_report(server):
     assert request(server, "GET", "/api/live/export.csv")[0] == 404  # nothing running yet
     status, body = request(server, "GET", "/api/status")
     assert "btcusdt" in json.loads(body)["symbols"]
+
+
+def test_busy_port_moves_on_when_default_and_explains_when_chosen():
+    import socket
+
+    from suretick.server import bind
+
+    taken = socket.socket()
+    taken.bind(("127.0.0.1", 0))
+    taken.listen()
+    port = taken.getsockname()[1]
+    try:
+        httpd = bind("127.0.0.1", port, BaseHTTPRequestHandler, fallback=True)
+        assert httpd.server_address[1] != port
+        httpd.server_close()
+        with pytest.raises(SystemExit, match="already in use"):
+            bind("127.0.0.1", port, BaseHTTPRequestHandler, fallback=False)
+    finally:
+        taken.close()

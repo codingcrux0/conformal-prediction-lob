@@ -155,3 +155,9 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   (3) `updates.py`: one background request to PyPI at start, shown as a dismissible notice and a
   footer version; off with `SURETICK_NO_UPDATE_CHECK=1`. Only versions from 0.3.2 on can show the
   notice. Release = bump version in `pyproject.toml` and `__init__.py`, push a `v` tag.
+* **Busy port (12 Dec, 0.3.3)**: a second `suretick serve/live` used to crash with
+  `OSError: Address already in use` while the first was still running. Now the default port moves
+  to the next free one (up to 20) and says so; an explicit `--port` that is busy stops with one
+  plain sentence. README has an install-error table; the site install box uses a virtual
+  environment (`python3 -m venv`) because macOS has no `pip`, Apple's Python is 3.9, and
+  Homebrew's refuses global installs.
