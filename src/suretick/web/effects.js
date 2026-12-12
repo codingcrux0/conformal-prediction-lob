@@ -1,0 +1,427 @@
+"use strict";
+
+/* Additive visual & animation layer for SureTick.
+ * Strictly zero business-logic mutations: app.js retains full control of routing,
+ * simulation fetching, CSV analysis, live polling, scoreboard, and SVG chart data.
+ */
+(function () {
+  const prefersReduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Damped spring curve from liquid-glass-tab-bar.tsx (~14% overshoot)
+  const SPRING_Z = 0.53;
+  const SPRING_WN = 11.1;
+  const SPRING_WD = SPRING_WN * Math.sqrt(1 - SPRING_Z * SPRING_Z);
+  const SPRING_K = SPRING_Z / Math.sqrt(1 - SPRING_Z * SPRING_Z);
+  const spring = (t) =>
+    t <= 0 ? 0 : 1 - Math.exp(-SPRING_Z * SPRING_WN * t) * (Math.cos(SPRING_WD * t) + SPRING_K * Math.sin(SPRING_WD * t));
+
+  // ------------------------------------------------------------------ 1. Sun/Moon WAAPI Theme Toggle
+  const MOON = { side: -1, spin: 25 };
+  const SUN = { side: 1, spin: 120 };
+  const ARC_RADIUS = 115;
+  const QUARTER_TURN = Math.PI / 2;
+  const KEYFRAME_STEPS = 30;
+  const DURATION = 1350;
+  const PAGE_FADE_MS = 380;
+  const SKY_EASING = "cubic-bezier(0.65, 0, 0.35, 1)";
+  const FADE_ID = "sun-moon-theme-fade";
+  const FADE_PROPS = "color, background-color, border-color, outline-color, text-decoration-color, fill, stroke";
+
+  const easeInCubic = (t) => t * t * t;
+  const easeOutBack = (t) => {
+    const overshoot = 1.4;
+    return 1 + (overshoot + 1) * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+  };
+  const arcPoint = (side, angle) => ({
+    x: side * ARC_RADIUS * Math.sin(angle),
+    y: ARC_RADIUS * (1 - Math.cos(angle)),
+  });
+
+  function settingKeyframes(body) {
+    return Array.from({ length: KEYFRAME_STEPS + 1 }, (_, i) => {
+      const t = i / KEYFRAME_STEPS;
+      const travelled = easeInCubic(t);
+      const pt = arcPoint(body.side, travelled * QUARTER_TURN);
+      return {
+        offset: t,
+        transform: `translate(${pt.x}%, ${pt.y}%) rotate(${body.side * body.spin * travelled}deg)`,
+        opacity: t < 0.55 ? 1 : (1 - t) / 0.45,
+      };
+    });
+  }
+
+  function risingKeyframes(body) {
+    return Array.from({ length: KEYFRAME_STEPS + 1 }, (_, i) => {
+      const t = i / KEYFRAME_STEPS;
+      const remaining = 1 - easeOutBack(t);
+      const pt = arcPoint(body.side, remaining * QUARTER_TURN);
+      return {
+        offset: t,
+        transform: `translate(${pt.x}%, ${pt.y}%) rotate(${body.side * body.spin * remaining}deg) scale(${1 - 0.28 * remaining})`,
+        opacity: Math.min(1, t / 0.3),
+      };
+    });
+  }
+
+  const KF = {
+    moonSets: settingKeyframes(MOON),
+    moonRises: risingKeyframes(MOON),
+    sunSets: settingKeyframes(SUN),
+    sunRises: risingKeyframes(SUN),
+  };
+
+  function setupThemeToggle() {
+    const btn = document.getElementById("themeToggle");
+    const moon = document.getElementById("moonBody");
+    const sun = document.getElementById("sunBody");
+    const night = document.getElementById("nightSky");
+    const day = document.getElementById("daySky");
+    if (!btn || !moon || !sun || !night || !day) return;
+
+    let current = document.documentElement.classList.contains("dark") ? "dark" : "light";
+    let flight = [];
+    let fadeTimer = 0;
+
+    function paintResting(theme) {
+      const isDark = theme === "dark";
+      btn.dataset.state = theme;
+      btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+      night.style.opacity = isDark ? "1" : "0";
+      day.style.opacity = isDark ? "0" : "1";
+      moon.style.transform = isDark ? "none" : `translate(${MOON.side * ARC_RADIUS}%, ${ARC_RADIUS}%)`;
+      moon.style.opacity = isDark ? "1" : "0";
+      sun.style.transform = !isDark ? "none" : `translate(${SUN.side * ARC_RADIUS}%, ${ARC_RADIUS}%)`;
+      sun.style.opacity = !isDark ? "1" : "0";
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute("content", isDark ? "#000000" : "#ffffff");
+    }
+
+    paintResting(current);
+
+    if (!prefersReduced() && typeof night.animate === "function") {
+      const stars = night.querySelectorAll("[data-star]");
+      const durations = [2100, 2600, 1900, 2900, 2300, 2500];
+      stars.forEach((star, i) => {
+        star.animate([{ opacity: 0.35 }, { opacity: 1 }, { opacity: 0.35 }], {
+          duration: durations[i] || 2400,
+          delay: -i * 530,
+          iterations: Infinity,
+          easing: "ease-in-out",
+        });
+      });
+    }
+
+    function applyPageFade() {
+      if (prefersReduced()) return;
+      let style = document.getElementById(FADE_ID);
+      if (!style) {
+        style = document.createElement("style");
+        style.id = FADE_ID;
+        document.head.appendChild(style);
+      }
+      style.textContent = `*, *::before, *::after { transition-property: ${FADE_PROPS} !important; transition-duration: ${PAGE_FADE_MS}ms !important; transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important; transition-delay: 0s !important; }`;
+      clearTimeout(fadeTimer);
+      fadeTimer = window.setTimeout(() => style.remove(), PAGE_FADE_MS + 100);
+    }
+
+    btn.addEventListener("click", () => {
+      const prevBg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim().toLowerCase();
+      const next = current === "dark" ? "light" : "dark";
+      current = next;
+      try { localStorage.setItem("suretick-theme", next); } catch (e) {}
+
+      applyPageFade();
+      document.documentElement.classList.toggle("dark", next === "dark");
+      document.documentElement.classList.toggle("light", next !== "dark");
+      paintResting(next);
+
+      requestAnimationFrame(() => {
+        const nextBg = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+        document.querySelectorAll("figure.chart svg circle").forEach((c) => c.setAttribute("stroke", nextBg));
+        document.querySelectorAll("figure.chart svg path[stroke-width='2']").forEach((p) => {
+          const fill = (p.getAttribute("fill") || "").trim().toLowerCase();
+          if (fill === prevBg) p.setAttribute("fill", nextBg);
+        });
+      });
+
+      if (flight.length > 0) {
+        flight.forEach((a) => a.reverse());
+        return;
+      }
+      if (typeof moon.animate !== "function" || prefersReduced()) return;
+
+      const toLight = next === "light";
+      const setting = (toLight ? moon : sun).animate(toLight ? KF.moonSets : KF.sunSets, {
+        duration: DURATION * 0.65,
+        fill: "both",
+      });
+      const rising = (toLight ? sun : moon).animate(toLight ? KF.sunRises : KF.moonRises, {
+        duration: DURATION * 0.64,
+        delay: DURATION * 0.36,
+        fill: "both",
+      });
+      const skyOpts = { duration: DURATION, easing: SKY_EASING, fill: "both" };
+      const pair = [
+        setting,
+        rising,
+        night.animate([{ opacity: toLight ? 1 : 0 }, { opacity: toLight ? 0 : 1 }], skyOpts),
+        day.animate([{ opacity: toLight ? 0 : 1 }, { opacity: toLight ? 1 : 0 }], skyOpts),
+      ];
+      flight = pair;
+      Promise.all(pair.map((a) => a.finished)).then(
+        () => {
+          if (flight !== pair) return;
+          flight = [];
+          pair.forEach((a) => a.cancel());
+          paintResting(current);
+        },
+        () => {}
+      );
+    });
+  }
+
+  // ------------------------------------------------------------------ 2. Spring-Animated Liquid Glass Lenses
+  function attachSpringLens(container, lensEl, selector) {
+    if (!container || !lensEl) return;
+    let cur = null;
+    let raf = 0;
+
+    const activeBtn = () => {
+      const btns = Array.from(container.querySelectorAll(selector));
+      return btns.find((b) => b.getAttribute("aria-selected") === "true") || btns[0] || null;
+    };
+
+    const paint = (r) => {
+      lensEl.style.left = r.x + "px";
+      lensEl.style.top = r.y + "px";
+      lensEl.style.width = r.w + "px";
+      lensEl.style.height = r.h + "px";
+    };
+
+    const moveTo = (btn, animate) => {
+      if (!btn || !btn.offsetWidth || !btn.offsetHeight) {
+        lensEl.style.opacity = "0";
+        return;
+      }
+      lensEl.style.opacity = "1";
+      const to = { x: btn.offsetLeft, y: btn.offsetTop, w: btn.offsetWidth, h: btn.offsetHeight };
+      if (!cur || !animate || prefersReduced()) {
+        cancelAnimationFrame(raf);
+        cur = to;
+        paint(cur);
+        return;
+      }
+      const from = { ...cur };
+      cancelAnimationFrame(raf);
+      const t0 = performance.now();
+      const tick = (now) => {
+        const t = (now - t0) / 1000;
+        const p = t > 1.2 ? 1 : spring(t);
+        cur = {
+          x: from.x + (to.x - from.x) * p,
+          y: from.y + (to.y - from.y) * p,
+          w: from.w + (to.w - from.w) * p,
+          h: from.h + (to.h - from.h) * p,
+        };
+        paint(cur);
+        if (p !== 1) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    };
+
+    const obs = new MutationObserver(() => moveTo(activeBtn(), true));
+    obs.observe(container, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected"] });
+
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(() => moveTo(activeBtn(), false)).observe(container);
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => moveTo(activeBtn(), false));
+    }
+    requestAnimationFrame(() => moveTo(activeBtn(), false));
+  }
+
+  function setupLenses() {
+    attachSpringLens(document.getElementById("views"), document.getElementById("viewsLens"), "button[role='tab']");
+
+    ["tabs", "realTabs"].forEach((id) => {
+      const box = document.getElementById(id);
+      if (!box) return;
+      const lens = document.createElement("div");
+      lens.className = "tab-lens";
+      lens.setAttribute("aria-hidden", "true");
+      box.prepend(lens);
+      attachSpringLens(box, lens, "button[role='tab']");
+    });
+  }
+
+  // ------------------------------------------------------------------ 3. Hero Stagger + Count-Up Telemetry
+  function runHeroChoreography() {
+    const heroNodes = [
+      [".hero-pill", 0],
+      [".hero h1", 80],
+      [".hero .lead", 160],
+      [".hero .start", 240],
+      [".hero-glass", 180],
+    ];
+    heroNodes.forEach(([sel, delay]) => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      el.classList.add("hero-stagger");
+      el.style.setProperty("--d", delay + "ms");
+    });
+    document.body.classList.add("hero-ready");
+
+    if (prefersReduced()) return;
+    const metricEls = document.querySelectorAll(".hero-metrics .hm-v");
+    const specs = [
+      { fmt: (p) => `${Math.round(80 + 9 * p)}–${Math.round(80 + 10 * p)}%` },
+      { fmt: (p) => `~${Math.round(10 * p)} s` },
+      { fmt: (p) => `${Math.round(60 + 13 * p)}–${Math.round(60 + 14 * p)}%` },
+      { fmt: (p) => `${(0.058 * p).toFixed(3)} ms` },
+    ];
+    const t0 = performance.now();
+    const dur = 950;
+    const step = (now) => {
+      const raw = Math.min(1, (now - t0) / dur);
+      const p = 1 - Math.pow(1 - raw, 3);
+      metricEls.forEach((el, idx) => {
+        if (specs[idx]) el.textContent = specs[idx].fmt(p);
+      });
+      if (raw < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ------------------------------------------------------------------ 4. Guideline Fan Preloader (plays cleanly on load + replayable)
+  function setupPreloader() {
+    const el = document.getElementById("preloader");
+    const skip = document.getElementById("preloaderSkip");
+    const replayBtns = [document.getElementById("replayIntro"), document.getElementById("headerReplay")].filter(Boolean);
+    if (!el) {
+      runHeroChoreography();
+      return;
+    }
+
+    let timers = [];
+    let heroStarted = false;
+
+    function clearTimers() {
+      timers.forEach((t) => clearTimeout(t));
+      timers = [];
+    }
+
+    function finish() {
+      clearTimers();
+      el.classList.add("is-leaving");
+      if (!heroStarted) {
+        heroStarted = true;
+        runHeroChoreography();
+        if (!prefersReduced()) {
+          document.querySelectorAll("figure.chart svg").forEach((svg) => {
+            if (typeof svg.animate === "function") {
+              svg.animate(
+                [{ clipPath: "inset(0 100% 0 0)", opacity: 0.45 }, { clipPath: "inset(0 0% 0 0)", opacity: 1 }],
+                { duration: 820, delay: 180, easing: "cubic-bezier(0.22, 1, 0.36, 1)", fill: "backwards" }
+              );
+            }
+          });
+        }
+      }
+      window.setTimeout(() => {
+        el.hidden = true;
+        el.classList.remove("is-open", "is-fan", "is-collapse", "is-leaving");
+      }, 420);
+    }
+
+    function play() {
+      if (prefersReduced()) {
+        if (!heroStarted) { heroStarted = true; runHeroChoreography(); }
+        return;
+      }
+      clearTimers();
+      el.classList.remove("is-open", "is-fan", "is-collapse", "is-leaving");
+      el.hidden = false;
+      requestAnimationFrame(() => {
+        el.classList.add("is-open");
+        timers.push(window.setTimeout(() => el.classList.add("is-fan"), 220));
+        timers.push(window.setTimeout(() => el.classList.add("is-collapse"), 1300));
+        timers.push(window.setTimeout(finish, 1680));
+      });
+    }
+
+    if (skip) skip.addEventListener("click", finish);
+    el.addEventListener("click", (e) => { if (e.target === el) finish(); });
+    replayBtns.forEach((b) => b.addEventListener("click", play));
+
+    play();
+  }
+
+  // ------------------------------------------------------------------ 5. Animated SVG Chart Wipe (without touching app.js!)
+  function setupChartAnimations() {
+    if (prefersReduced()) return;
+    const obs = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (node.nodeType === 1 && node.tagName.toLowerCase() === "svg" && typeof node.animate === "function") {
+            node.animate(
+              [
+                { clipPath: "inset(0 100% 0 0)", opacity: 0.45 },
+                { clipPath: "inset(0 0% 0 0)", opacity: 1 },
+              ],
+              { duration: 780, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+            );
+          }
+        }
+      }
+    });
+    document.querySelectorAll("figure.chart").forEach((fig) => obs.observe(fig, { childList: true }));
+  }
+
+  // ------------------------------------------------------------------ 6. 3D Specular Tilt & Scroll Reveal
+  function setupGlassPolish() {
+    const tiltSel = ".hero-glass, .about-card, .ed-author, .tile";
+    document.addEventListener("pointermove", (e) => {
+      const card = e.target.closest?.(".glass-surface, .tile");
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      card.style.setProperty("--mx", `${x}px`);
+      card.style.setProperty("--my", `${y}px`);
+      if (!prefersReduced() && card.matches(tiltSel)) {
+        const rx = ((y / r.height) - 0.5) * -4.5;
+        const ry = ((x / r.width) - 0.5) * 4.5;
+        card.style.transform = `perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-2px)`;
+      }
+    }, { passive: true });
+
+    document.addEventListener("pointerout", (e) => {
+      const card = e.target.closest?.(tiltSel);
+      if (card && !card.contains(e.relatedTarget)) {
+        card.style.transform = "";
+      }
+    }, { passive: true });
+
+    if (prefersReduced() || typeof IntersectionObserver !== "function") return;
+    const targets = document.querySelectorAll(".about-card, .limits-box, .ed-manifesto, .ed-author, .install-box");
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (en.isIntersecting) {
+          en.target.classList.add("is-in");
+          io.unobserve(en.target);
+        }
+      });
+    }, { threshold: 0.01, rootMargin: "120px 0px" });
+    targets.forEach((el) => {
+      el.classList.add("reveal");
+      io.observe(el);
+    });
+  }
+
+  setupThemeToggle();
+  setupLenses();
+  setupChartAnimations();
+  setupPreloader();
+  setupGlassPolish();
+})();

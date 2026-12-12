@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SureTick: a market forecast that knows when it stops working</title>
   <meta name="description" content="Order book forecasting with honest uncertainty. It notices when the market changes, tells harmless changes from harmful ones, and only retrains when it must.">
-  <meta name="theme-color" content="#fcfcfb">
+  <meta name="theme-color" content="#070b14">
   <meta property="og:type" content="website">
   <meta property="og:title" content="SureTick: a market forecast that knows when it stops working">
   <meta property="og:description" content="Order book forecasts with honest uncertainty. Watch it run live on Binance, replay a real market, or try your own data.">
@@ -13,41 +13,192 @@
   <meta property="og:url" content="https://codingcrux0.github.io/conformal-prediction-lob/">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a78d6'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("suretick-theme");
+        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.classList.toggle("light", !dark);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="top">
-    <span class="brand">SureTick</span>
-    <nav>
-      <a href="#about">How it works</a>
-      <a href="#install">Install</a>
-      <a href="https://github.com/codingcrux0/conformal-prediction-lob">GitHub</a>
-    </nav>
+  <!-- Theme-Specific Backgrounds (Dark: @jatin-yadav05 pattern; Light: @meghtrix mint-bottom) -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="bg-base"></div>
+    <div class="bg-noise"></div>
+    <div class="bg-grid"></div>
+    <div class="bg-cross"></div>
+  </div>
+
+  <!-- Guideline Fan Preloader (plays once per session, instant skip) -->
+  <div id="preloader" class="preloader" hidden aria-hidden="true">
+    <div class="pre-guides">
+      <span class="pre-line h t"></span>
+      <span class="pre-line h b"></span>
+      <span class="pre-line v l"></span>
+      <span class="pre-line v r"></span>
+    </div>
+    <div class="pre-stage">
+      <div class="pre-fan">
+        <div class="pre-card c1"><span>01</span><b>Calm Regime</b><small>90% conformal baseline</small></div>
+        <div class="pre-card c2"><span>02</span><b>Covariate P(x)</b><small>Density-ratio reweight</small></div>
+        <div class="pre-card c3"><span>03</span><b>Concept P(y|x)</b><small>CUSUM harmful alarm</small></div>
+        <div class="pre-card c4"><span>04</span><b>Regime Memory</b><small>Instant head switch</small></div>
+      </div>
+      <div class="pre-wordmark">
+        <span class="pre-kicker">TECHFEST IIT BOMBAY · PERCEPTRON 2026</span>
+        <strong>SURETICK</strong>
+        <span class="pre-sub">Calibrated Under Regime Shift</span>
+      </div>
+    </div>
+    <button type="button" id="preloaderSkip" class="pre-skip">Skip intro →</button>
+  </div>
+
+  <header class="top glass-nav">
+    <div class="top-inner">
+      <a href="#sim/both" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 17l5-6 4 3 9-9" />
+          </svg>
+        </span>
+        <span>SureTick</span>
+        <span class="brand-badge">LOB · ACI</span>
+      </a>
+      <div class="top-right">
+        <nav>
+          <a href="#about">How it works</a>
+          <a href="#team">Team</a>
+          <a href="#install">Install</a>
+          <a href="https://github.com/codingcrux0/conformal-prediction-lob" target="_blank" rel="noreferrer">GitHub</a>
+        </nav>
+        <button type="button" id="headerReplay" class="nav-intro-btn" title="Replay preloader animation">Intro</button>
+        <!-- Sun/Moon Sky Theme Toggle -->
+        <button
+          id="themeToggle"
+          type="button"
+          class="theme-toggle"
+          data-slot="theme-toggle"
+          aria-label="Switch theme"
+          title="Toggle light / dark theme"
+        >
+          <span id="nightSky" class="sky night" aria-hidden="true">
+            <span class="star" data-star style="left:24%;top:22%;width:3.2px;height:3.2px"></span>
+            <span class="star" data-star style="left:66%;top:16%;width:2.4px;height:2.4px"></span>
+            <span class="star" data-star style="left:80%;top:42%;width:3.6px;height:3.6px"></span>
+            <span class="star" data-star style="left:38%;top:58%;width:2.2px;height:2.2px"></span>
+            <span class="star" data-star style="left:58%;top:74%;width:2.8px;height:2.8px"></span>
+            <span class="star" data-star style="left:14%;top:72%;width:2.4px;height:2.4px"></span>
+          </span>
+          <span id="daySky" class="sky day" aria-hidden="true"></span>
+          <span id="moonBody" class="celestial moon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </span>
+          <span id="sunBody" class="celestial sun" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+            </svg>
+          </span>
+        </button>
+      </div>
+    </div>
   </header>
 
   <main>
     <section class="hero">
-      <h1>A market forecast that knows when it stops working</h1>
-      <p class="lead">Markets change their rules without warning, and a model trained on yesterday's rules fails silently.
-        This project forecasts the next second of price movement from the order book, keeps its uncertainty honest,
-        and retrains only when a change actually hurts.</p>
-      <p class="start">
-        <a class="btn primary" href="#live/btcusdt">Watch it live</a>
-        <a class="btn" href="#real">See a real market</a>
-        <a class="btn" href="#data">Try your own data</a>
-      </p>
+      <div class="hero-copy">
+        <div class="hero-pill">
+          <span class="pulse-dot" aria-hidden="true"></span>
+          <span>Theme 3 · Order Book Forecasting Under Regime Shifts</span>
+        </div>
+        <h1>A market forecast that <span class="hero-accent">knows when it stops working</span></h1>
+        <p class="lead">Markets change their rules without warning, and a model trained on yesterday's rules fails silently.
+          This project forecasts the next second of price movement from the order book, keeps its uncertainty honest,
+          and retrains only when a change actually hurts.</p>
+        <p class="start">
+          <a class="btn primary" href="#live/btcusdt">Watch it live</a>
+          <a class="btn" href="#real">See a real market</a>
+          <a class="btn" href="#data">Try your own data</a>
+        </p>
+      </div>
+
+      <aside class="hero-glass glass-surface" aria-label="System highlights">
+        <div class="hero-glass-head">
+          <span>Shift-Type-Aware Telemetry</span>
+          <span class="live-badge">90% Conformal Promise</span>
+        </div>
+        <div class="hero-metrics">
+          <div class="hm">
+            <span class="hm-k">Coverage During Shift</span>
+            <strong class="hm-v accent">89–90%</strong>
+            <small>ACI + weighted calibration</small>
+          </div>
+          <div class="hm">
+            <span class="hm-k">Harmful Shift Delay</span>
+            <strong class="hm-v">~10 s</strong>
+            <small>100% detected via CUSUM</small>
+          </div>
+          <div class="hm">
+            <span class="hm-k">Commit Accuracy</span>
+            <strong class="hm-v good">73–74%</strong>
+            <small>Singleton conformal sets</small>
+          </div>
+          <div class="hm">
+            <span class="hm-k">Hot-Path P99</span>
+            <strong class="hm-v">0.058 ms</strong>
+            <small>Single-core (&lt; 1 ms budget)</small>
+          </div>
+        </div>
+        <div class="hero-regimes">
+          <span class="reg r-calm"><i></i>Calm · Online ACI</span>
+          <span class="reg r-cov"><i></i>P(x) · Reweight</span>
+          <span class="reg r-con"><i></i>P(y|x) · Refit / Switch</span>
+        </div>
+      </aside>
     </section>
 
-    <div id="views" class="views" role="tablist" aria-label="Choose what to look at">
-      <button role="tab" data-v="sim">Simulations</button>
-      <button role="tab" data-v="real">Real market</button>
-      <button role="tab" data-v="live">Live</button>
-      <button role="tab" data-v="data">Your data</button>
+    <div class="views-dock">
+      <div id="views" class="views glass-pill" role="tablist" aria-label="Choose what to look at">
+        <div id="viewsLens" class="lg-lens" aria-hidden="true">
+          <div class="lg-lens-clip">
+            <div class="lg-lens-glass"></div>
+            <div class="lg-lens-fringe"></div>
+            <div class="lg-lens-glow"></div>
+          </div>
+          <div class="lg-lens-rim"></div>
+        </div>
+        <button role="tab" data-v="sim">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+          <span>Simulations</span>
+        </button>
+        <button role="tab" data-v="real">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg>
+          <span>Real market</span>
+        </button>
+        <button role="tab" data-v="live">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>
+          <span>Live</span>
+        </button>
+        <button role="tab" data-v="data">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Your data</span>
+        </button>
+      </div>
     </div>
 
     <section id="v-sim" class="view" hidden>
       <p class="intro">Simulated markets with changes injected at known times, so we can measure how fast each approach notices and what it costs.</p>
-      <div class="controls">
+      <div class="controls glass-surface">
         <div id="tabs" class="tabs" role="tablist" aria-label="Choose a simulated market"></div>
         <form id="run" class="run" hidden>
           <label for="seed">Random seed</label>
@@ -60,18 +211,18 @@
 
     <section id="v-real" class="view" hidden>
       <p class="intro">Bitcoin order books recorded from Binance and replayed through every approach. Nobody injected these changes: this is what the real market did.</p>
-      <div class="controls"><div id="realTabs" class="tabs" role="tablist" aria-label="Choose a recorded window"></div></div>
+      <div class="controls glass-surface"><div id="realTabs" class="tabs" role="tablist" aria-label="Choose a recorded window"></div></div>
       <p id="realEmpty" class="intro" hidden>No recorded windows yet. They appear here after each scheduled event.</p>
     </section>
 
     <section id="v-live" class="view" hidden>
       <p class="intro">The whole system on a real market, right now. It reads Binance's public order book every 100 ms, forecasts the next second, and checks itself one second later. No account or key is used.</p>
-      <div id="liveOffline" class="offline" hidden>
+      <div id="liveOffline" class="offline glass-surface" hidden>
         <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
         <pre><code>pip install suretick
 suretick live</code></pre>
       </div>
-      <form id="liveForm" class="run" hidden>
+      <form id="liveForm" class="run glass-surface controls-inline" hidden>
         <label for="symbol">Market</label>
         <select id="symbol"></select>
         <button type="submit" id="liveStart">Start</button>
@@ -80,7 +231,7 @@ suretick live</code></pre>
       </form>
       <div id="livePanel" hidden>
         <div class="live-top">
-          <div class="now">
+          <div class="now glass-surface">
             <p class="kicker" id="liveMarket"></p>
             <p class="price" id="livePrice"></p>
             <p class="kicker">Forecast for the next second</p>
@@ -90,56 +241,56 @@ suretick live</code></pre>
           </div>
           <div id="liveTiles" class="tiles"></div>
         </div>
-        <figure class="chart" id="l-rate">
+        <figure class="chart glass-surface" id="l-rate">
           <figcaption><h3>Is it still right, and still honest?</h3>
             <p>Over the last minute: how often the true outcome was inside the answer set (the promise is 90%), and how often the top guess was right.</p></figcaption>
         </figure>
-        <figure class="chart" id="l-price">
+        <figure class="chart glass-surface" id="l-price">
           <figcaption><h3>The market</h3><p>Mid price, halfway between the best bid and the best ask.</p></figcaption>
         </figure>
         <div class="chart-grid">
-          <figure class="chart" id="l-value">
+          <figure class="chart glass-surface" id="l-value">
             <figcaption><h3>Would a market maker profit?</h3><p>Cumulative toy score in ticks: each confident forecast pulls a quote, then the next second shows what it saved or cost.</p></figcaption>
           </figure>
-          <figure class="chart" id="l-abst">
+          <figure class="chart glass-surface" id="l-abst">
             <figcaption><h3>How often it says “not sure”</h3><p>Share of forecasts over the last minute with more than one answer.</p></figcaption>
           </figure>
-          <figure class="chart" id="l-size">
+          <figure class="chart glass-surface" id="l-size">
             <figcaption><h3>Answer set size</h3><p>Average number of answers in the set. The dotted line is 1, a confident forecast.</p></figcaption>
           </figure>
-          <figure class="chart" id="l-mon">
+          <figure class="chart glass-surface" id="l-mon">
             <figcaption><h3>How close the alarms are</h3><p>Each monitor as a share of its alarm threshold. At 100% it fires.</p></figcaption>
           </figure>
-          <figure class="chart" id="l-spread">
+          <figure class="chart glass-surface" id="l-spread">
             <figcaption><h3>Bid-ask spread</h3><p>Gap between the best sell and buy price, in ticks.</p></figcaption>
           </figure>
-          <figure class="chart" id="l-imb">
+          <figure class="chart glass-surface" id="l-imb">
             <figcaption><h3>Book imbalance</h3><p>Above 0 there is more size waiting to buy than to sell in the top five levels.</p></figcaption>
           </figure>
         </div>
         <h3 class="log-title">Under the hood</h3>
         <div class="panels">
-          <section class="panel"><h4>Order book right now</h4><div id="pBook"></div></section>
-          <section class="panel"><h4>What happened vs the top guess</h4><div id="pConf"></div></section>
-          <section class="panel"><h4>Answer set sizes</h4><div id="pSizes"></div></section>
+          <section class="panel glass-surface"><h4>Order book right now</h4><div id="pBook"></div></section>
+          <section class="panel glass-surface"><h4>What happened vs the top guess</h4><div id="pConf"></div></section>
+          <section class="panel glass-surface"><h4>Answer set sizes</h4><div id="pSizes"></div></section>
         </div>
         <h3 class="log-title">Session statistics</h3>
-        <dl id="liveStats" class="stats"></dl>
+        <dl id="liveStats" class="stats glass-surface"></dl>
         <p class="export"><a href="api/live/export.csv" download>Download this session as a CSV</a> (one row per second: price, coverage, accuracy, value, spread and monitor levels).</p>
         <h3 class="log-title">What the system did</h3>
-        <ol id="liveLog" class="log"></ol>
+        <ol id="liveLog" class="log glass-surface"></ol>
       </div>
     </section>
 
     <section id="v-data" class="view" hidden>
       <p class="intro">Analyse your own order book. Upload a CSV and every approach is replayed on it, with the same scoreboard and charts. Nothing leaves your computer.</p>
-      <div id="dataOffline" class="offline" hidden>
+      <div id="dataOffline" class="offline glass-surface" hidden>
         <p>Uploading needs the app running on your computer:</p>
         <pre><code>pip install suretick
 suretick serve</code></pre>
         <p>Or in a terminal: <code>suretick analyze your-book.csv</code>.</p>
       </div>
-      <form id="upload" class="run" hidden>
+      <form id="upload" class="run glass-surface controls-inline" hidden>
         <label for="file">Order book CSV</label>
         <input id="file" type="file" accept=".csv,text/csv" required>
         <label for="step">Seconds between rows</label>
@@ -148,43 +299,45 @@ suretick serve</code></pre>
         <span id="uploadMsg" role="status"></span>
       </form>
       <p id="sampleRow" class="intro small" hidden>No file at hand? <a href="api/sample.csv">Download a sample order book</a> (simulated, 26,000 rows) and upload it.</p>
-      <details class="format">
+      <details class="format glass-surface">
         <summary>CSV format</summary>
         <p>One row per snapshot, evenly spaced in time, oldest first. Columns <code>bid_px_1, bid_sz_1, ask_px_1, ask_sz_1</code> for the best level, then <code>_2</code>, <code>_3</code> and so on for deeper levels (one level is enough). An optional <code>ts</code> column (seconds) or <code>time</code> column (a date-time) tells us the spacing. At least 12,000 rows: the first 30% train the model, the next 10% calibrate it, and the rest is replayed.</p>
       </details>
     </section>
 
     <div id="results" hidden>
-      <section class="story">
+      <section class="story glass-surface">
         <h2 id="title"></h2>
         <p id="story"></p>
       </section>
 
-      <section aria-label="Scoreboard">
+      <section aria-label="Scoreboard" class="scoreboard-wrap glass-surface">
         <div class="scroll"><table id="score" class="score"></table></div>
         <p class="note">Coverage is how often the true outcome was inside the model's answer set. The promise is 90%.</p>
       </section>
 
       <section aria-label="Charts">
-        <div id="legend" class="legend"></div>
-        <div class="markers-row">
-          <label for="focus">Mark reactions for</label>
-          <select id="focus"></select>
-          <span class="glyphs"><b>●</b> reweight &nbsp; <b>▲</b> new model &nbsp; <b>△</b> retrain tried, old kept &nbsp; <b>◆</b> switch to a stored model &nbsp; <b>|</b> alarm</span>
+        <div class="chart-toolbar glass-surface">
+          <div id="legend" class="legend"></div>
+          <div class="markers-row">
+            <label for="focus">Mark reactions for</label>
+            <select id="focus"></select>
+            <span class="glyphs"><b>●</b> reweight &nbsp; <b>▲</b> new model &nbsp; <b>△</b> retrain tried, old kept &nbsp; <b>◆</b> switch to a stored model &nbsp; <b>|</b> alarm</span>
+          </div>
         </div>
-        <figure class="chart" id="c-acc">
+        <figure class="chart glass-surface" id="c-acc">
           <figcaption><h3>Is the model still right?</h3>
             <p>How often the top guess was right over the last minute. A sharp drop means the market's rules changed.</p></figcaption>
         </figure>
-        <figure class="chart" id="c-cov">
+        <figure class="chart glass-surface" id="c-cov">
           <figcaption><h3>Is the uncertainty still honest?</h3>
             <p>How often the true outcome fell inside the answer set. The dotted line is the 90% promise. Below it, the model's uncertainty can no longer be trusted.</p></figcaption>
         </figure>
-        <figure class="chart" id="c-val">
+        <figure class="chart glass-surface" id="c-val">
           <figcaption><h3>Would a market maker profit from it?</h3>
             <p>A toy score in price ticks. Each time the model is confident, a market maker pulls its quote on the side the price is about to move toward. Rising means the forecasts are worth using; falling means they cost money.</p></figcaption>
         </figure>
-        <details class="table-view">
+        <details class="table-view glass-surface">
           <summary>Show the data as a table</summary>
           <div class="scroll"><table id="data" class="score"></table></div>
         </details>
@@ -194,30 +347,107 @@ suretick serve</code></pre>
     <section id="about" class="about">
       <h2>How it works</h2>
       <div class="cols">
-        <div><h3>1. Forecast</h3><p>A gradient-boosted model reads the order book (who wants to buy or sell, and how much) and estimates whether the price will go down, stay flat or go up in the next second.</p></div>
-        <div><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain.</p></div>
-        <div><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain only for the second.</p></div>
-        <div><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, within seconds, instead of retraining.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">01</span><h3>1. Forecast</h3><p>A gradient-boosted model reads the order book (who wants to buy or sell, and how much) and estimates whether the price will go down, stay flat or go up in the next second.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">02</span><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">03</span><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain only for the second.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">04</span><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, within seconds, instead of retraining.</p></div>
       </div>
-      <h3 class="limits-title">What this is not</h3>
-      <p>The simulations inject changes at known times so detection delay can be measured; the real-market pages show what happened on Binance. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
+      <div class="limits-box glass-surface">
+        <h3 class="limits-title">What this is not</h3>
+        <p>The simulations inject changes at known times so detection delay can be measured; the real-market pages show what happened on Binance. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
+      </div>
+    </section>
+
+    <section id="team" class="about editorial-section" aria-label="Authors and research background">
+      <div class="editorial-head">
+        <div>
+          <span class="ed-kicker">AUTHORS &amp; RESEARCH JOURNAL · VOL. 01 · 2026</span>
+          <h2 class="ed-display">Triple torrent</h2>
+        </div>
+        <a class="ed-link glass-surface" href="https://github.com/codingcrux0/conformal-prediction-lob" target="_blank" rel="noreferrer">
+          <span>Read codebase &amp; paper abstract</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+
+      <div class="editorial-grid">
+        <div class="ed-manifesto glass-surface">
+          <span class="ed-mono">THEME 3 · PROBLEM 4 · IITB–OPTIVER PERCEPTRON 2026</span>
+          <p class="ed-quote">“Silent degradation is non-stationarity: detection, adaptation, and uncertainty must work together under delayed supervision.”</p>
+          <div class="ed-refs">
+            <div class="ed-ref">
+              <span>[01]</span>
+              <div><b>Order-Flow Imbalance</b><small>Cont, Kukanov &amp; Stoikov (2014) · tick-normalized multi-level book pressure</small></div>
+            </div>
+            <div class="ed-ref">
+              <span>[02]</span>
+              <div><b>Adaptive Conformal Inference</b><small>Gibbs &amp; Candès (2021) · online α<sub>t</sub> updates on matured labels for 90% coverage</small></div>
+            </div>
+            <div class="ed-ref">
+              <span>[03]</span>
+              <div><b>Weighted Conformal &amp; CUSUM</b><small>Tibshirani et al. (2019) · density-ratio reweighting vs. ARL<sub>0</sub>-calibrated harm detection</small></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ed-authors">
+          <article class="ed-author glass-surface">
+            <div class="ed-avatar a1" aria-hidden="true">AR</div>
+            <div class="ed-author-body">
+              <div class="ed-author-top">
+                <h3>Aditya Rai</h3>
+                <span class="ed-role">Team Lead · Hot Path</span>
+              </div>
+              <p>LightGBM direction forecaster, persistence &amp; logistic baselines, microsecond incremental features, and &lt; 1 ms CPU latency benchmarking.</p>
+            </div>
+          </article>
+
+          <article class="ed-author glass-surface">
+            <div class="ed-avatar a2" aria-hidden="true">SS</div>
+            <div class="ed-author-body">
+              <div class="ed-author-top">
+                <h3>Sarvesh Shrirao</h3>
+                <span class="ed-role">Real-Time Data</span>
+              </div>
+              <p>Redundant Binance WebSocket depth collectors (<code>@depth20@100ms</code>), gap-aware 100 ms grid alignment, and frozen macro event studies.</p>
+            </div>
+          </article>
+
+          <article class="ed-author glass-surface">
+            <div class="ed-avatar a3" aria-hidden="true">RB</div>
+            <div class="ed-author-body">
+              <div class="ed-author-top">
+                <h3>Rushank Bhoir</h3>
+                <span class="ed-role">Monitors &amp; Conformal</span>
+              </div>
+              <p>Permutation-calibrated KS &amp; Domain AUC monitors, ARL<sub>0</sub> CUSUM detector, weighted ACI conformal layer, and bootstrap evaluation.</p>
+            </div>
+          </article>
+        </div>
+      </div>
     </section>
 
     <section id="install" class="about">
-      <h2>Run it yourself</h2>
-      <p>You need Python 3.10 or newer. This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data.</p>
-      <pre><code>pip install suretick
+      <div class="install-box glass-surface">
+        <h2>Run it yourself</h2>
+        <p>You need Python 3.10 or newer. This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data.</p>
+        <pre><code>pip install suretick
 suretick serve</code></pre>
-      <p>The app opens at <code>http://127.0.0.1:8000</code>. Only live mode connects to the internet, to read Binance's public order book.</p>
+        <p>The app opens at <code>http://127.0.0.1:8000</code>. Only live mode connects to the internet, to read Binance's public order book.</p>
+      </div>
     </section>
   </main>
 
   <footer>
-    <p>Built by Team Triple torrent for the IITB-Optiver Perceptron Hackathon 2026. Open source under the MIT licence.
-      <a href="https://github.com/codingcrux0/conformal-prediction-lob/issues/new?template=feedback.yml">Send feedback</a></p>
+    <div class="footer-inner glass-surface">
+      <p>Built by Team Triple torrent for the IITB-Optiver Perceptron Hackathon 2026. Open source under the MIT licence.
+        <a href="https://github.com/codingcrux0/conformal-prediction-lob/issues/new?template=feedback.yml" target="_blank" rel="noreferrer">Send feedback</a></p>
+      <button type="button" id="replayIntro" class="replay-btn">Replay intro</button>
+    </div>
   </footer>
 
   <div id="tip" class="tip" hidden></div>
   <script src="app.js"></script>
+  <script src="effects.js"></script>
 </body>
 </html>
