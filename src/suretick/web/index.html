@@ -221,7 +221,9 @@
       <p class="intro">The whole system on a real market, right now. It reads Binance's public order book every 100 ms, forecasts the next second, and checks itself one second later. No account or key is used.</p>
       <div id="liveOffline" class="offline glass-surface" hidden>
         <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
-        <pre><code>pip install suretick
+        <pre><code>python3 -m venv suretick-env
+source suretick-env/bin/activate
+pip install suretick
 suretick live</code></pre>
       </div>
       <form id="liveForm" class="run glass-surface controls-inline" hidden>
@@ -288,7 +290,9 @@ suretick live</code></pre>
       <p class="intro">Analyse your own order book. Upload a CSV and every approach is replayed on it, with the same scoreboard and charts. Nothing leaves your computer.</p>
       <div id="dataOffline" class="offline glass-surface" hidden>
         <p>Uploading needs the app running on your computer:</p>
-        <pre><code>pip install suretick
+        <pre><code>python3 -m venv suretick-env
+source suretick-env/bin/activate
+pip install suretick
 suretick serve</code></pre>
         <p>Or in a terminal: <code>suretick analyze your-book.csv</code>.</p>
       </div>
@@ -432,8 +436,10 @@ suretick serve</code></pre>
     <section id="install" class="about">
       <div class="install-box glass-surface">
         <h2>Run it yourself</h2>
-        <p>You need Python 3.10 or newer. This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data.</p>
-        <pre><code>pip install suretick
+        <p>You need Python 3.10 or newer (check with <code>python3 --version</code>). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The first two lines make a private environment, which avoids the usual install errors on a Mac. Next time, run only the second line and then <code>suretick serve</code>.</p>
+        <pre><code>python3 -m venv suretick-env
+source suretick-env/bin/activate
+pip install suretick
 suretick serve</code></pre>
         <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent). To update, run <code>pip install -U suretick</code>.</p>
       </div>

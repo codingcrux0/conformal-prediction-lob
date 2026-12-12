@@ -22,15 +22,28 @@ regime shifts*.
 
 ## Quick start
 
-You need Python 3.10 or newer.
+You need Python 3.10 or newer (check with `python3 --version`). A virtual environment works on
+every system and avoids the usual install errors:
 
 ```bash
+python3 -m venv suretick-env
+source suretick-env/bin/activate        # Windows: suretick-env\Scripts\activate
 pip install suretick
-suretick serve
+suretick serve                          # or: suretick live
 ```
 
-Your browser opens at `http://127.0.0.1:8000`. On macOS, run `brew install libomp` once
+Your browser opens at `http://127.0.0.1:8000`. Next time, run the `source` line again, then
+`suretick serve`. To update: `pip install -U suretick`. On macOS, run `brew install libomp` once
 first (LightGBM needs it; without it the app still opens but cannot train models).
+
+If the install fails on a Mac:
+
+| You see | Cause | Fix |
+|---|---|---|
+| `command not found: pip` | macOS only has `pip3` outside a virtual environment | Use the recipe above; inside it `pip` exists |
+| `No matching distribution found` | Apple's built-in Python is 3.9, too old | `brew install python`, then use `python3` from Homebrew in the recipe |
+| `externally-managed-environment` | Homebrew's Python refuses global installs | Use the recipe above |
+| `command not found: suretick` | The environment is not active | Run the `source` line again |
 
 | View | What you see |
 |---|---|
