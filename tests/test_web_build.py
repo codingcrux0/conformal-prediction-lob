@@ -29,7 +29,7 @@ def test_the_source_files_carry_matching_placeholders():
 
 def test_every_script_and_stylesheet_is_versioned():
     html = (WEB_DIR / "index.html").read_text()
-    for name in ("style.css", "app.js", "effects.js"):
+    for name in ("style.css", "app.js", "effects.js", "carousel.js", "contour.js"):
         assert f"{name}?v=dev" in html
 
 
@@ -46,3 +46,9 @@ def test_stamping_puts_one_id_everywhere_and_leaves_the_source_alone(tmp_path):
 def test_stamping_refuses_a_bad_build_id(tmp_path):
     with pytest.raises(SystemExit):
         stamp_web.stamp(tmp_path, "dev; rm -rf /")
+
+
+def test_the_page_does_not_name_its_makers():
+    html = (WEB_DIR / "index.html").read_text()
+    for text in ("Triple torrent", "Aditya", "Sarvesh", "Rushank", 'id="team"'):
+        assert text not in html

@@ -33,6 +33,10 @@ const POLICY_SHORT = {
   regime_bank: "Shift-aware + regime memory", shift_aware: "Shift-aware, no memory",
   ks_retrain: "Retrain on every KS alarm", static: "Static",
 };
+const EVENT_NAMES = {
+  alarm_perf: "Performance alarm", alarm_feature: "Input alarm", reweight: "Reweighted the calibration data",
+  refit_new: "Retrained and adopted the new model", refit_old: "Retrained, kept the old model", switch: "Switched to a stored model",
+};
 const SYMBOL_NAMES = {
   btcusdt: "Bitcoin (BTC/USDT)", ethusdt: "Ether (ETH/USDT)", solusdt: "Solana (SOL/USDT)",
   bnbusdt: "BNB (BNB/USDT)", xrpusdt: "XRP (XRP/USDT)", dogeusdt: "Dogecoin (DOGE/USDT)",
@@ -42,7 +46,7 @@ const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const state = {
   view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
-  focus: "regime_bank", charts: [], server: null, uploaded: null,
+  focus: "regime_bank", mapMetric: "coverage", charts: [], server: null, uploaded: null,
   live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null },
 };
 
@@ -166,8 +170,7 @@ function drawEvents(root, events, sx, yBase, fill) {
         fill: open ? css("--bg") : fill, stroke: fill, "stroke-width": 2,
       }, root);
     }
-    const label = { alarm_perf: "Performance alarm", alarm_feature: "Input alarm", reweight: "Reweighted the calibration data", refit_new: "Retrained and adopted the new model", refit_old: "Retrained, kept the old model", switch: "Switched to a stored model" }[e.type];
-    svg("title", {}, node).textContent = `${label} at minute ${e.t.toFixed(1)}`;
+    svg("title", {}, node).textContent = `${EVENT_NAMES[e.type]} at minute ${e.t.toFixed(1)}`;
   }
 }
 
@@ -270,6 +273,67 @@ function renderCharts() {
   specs.push(["c-val", { series: val, domain: [lo - pad, hi + pad], left: 56, fmt: { axis: axisFmt, tip: (v) => signed(v, 1) + " ticks" }, ref: 0, label: "Cumulative market-maker value of each policy" }]);
   state.charts = [];
   for (const [id, spec] of specs) state.charts.push(drawChart($(id), { ...spec, x: d.x, shifts: d.shifts }, state.charts));
+  renderTrustMap();
+}
+
+// A contour map of one policy's score. Across: time. Up: how long a stretch the score is averaged over
+// (the bottom row is the score itself; higher rows smooth it). Lines join places with the same score, so
+// lines that bunch together mark a fast change, and a line that dips under the promise marks a loss of trust.
+function trustField(values, x, rows) {
+  const n = x.length, dt = (x[n - 1] - x[0]) / (n - 1), maxSpan = (x[n - 1] - x[0]) * 0.25;
+  const spans = Array.from({ length: rows }, (_, k) => (k / (rows - 1)) * maxSpan);
+  const sum = [0], cnt = [0];
+  for (const v of values) { sum.push(sum.at(-1) + (v ?? 0)); cnt.push(cnt.at(-1) + (v == null ? 0 : 1)); }
+  const field = spans.map((span) => {
+    const w = 1 + Math.round(span / dt);
+    return x.map((_, i) => {
+      if (i + 1 < w) return NaN;  // the stretch would reach back before the start
+      const c = cnt[i + 1] - cnt[i + 1 - w];
+      return c ? (sum[i + 1] - sum[i + 1 - w]) / c : NaN;
+    });
+  });
+  return { spans, field };
+}
+
+function renderTrustMap() {
+  const d = state.data, host = $("mapHost");
+  if (!host || !d || !window.SureContour) return;
+  const pol = d.policies[state.focus] || d.policies[ORDER.find((p) => d.policies[p])];
+  const coverage = state.mapMetric === "coverage", values = pol[state.mapMetric];
+  document.querySelectorAll("#mapMetric button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === state.mapMetric)));
+  if (!values || d.x.length < 30) { host.textContent = "This run is too short to draw a map."; return; }
+  const target = d.target_coverage ?? 0.9;
+  const { spans, field } = trustField(values, d.x, 25);
+  const span = (y) => (y < 0.05 ? "no extra averaging" : `the last ${minuteLabel(y).replace(" min", " minutes")}`);
+  const name = coverage ? "Coverage" : "Accuracy";
+  SureContour.draw(host, {
+    x: d.x, y: spans, field, ref: coverage ? target : null, height: 300,
+    tint: coverage ? (z) => (z < target ? [230, 92, 40, Math.min(0.34, 0.05 + (target - z) * 5)] : null) : null,
+    fmt: { x: minuteLabel, y: (v) => (v === 0 ? "none" : minuteLabel(v)), z: pct },
+    xLabel: "Minutes into the run", yLabel: "Averaged over", label: `Contour map of ${name.toLowerCase()} for ${pol.label}`,
+    hint: "Move over the map. Each line joins moments with the same score; point at a line to see what it means.",
+    tip: showTip, hideTip: () => { $("tip").hidden = true; },
+    explain: ({ x, y, z, level, onLine }) => {
+      const v = onLine ? level : z, lines = [];
+      if (coverage) {
+        lines.push(onLine
+          ? `Along this line, the true outcome was inside the model's answer set ${pct(v)} of the time.`
+          : `Here the true outcome was inside the answer set ${pct(v)} of the time.`);
+        const gap = (v - target) * 100;
+        lines.push(Math.abs(gap) < 0.05 ? `That is exactly the ${Math.round(target * 100)}% promise.`
+          : gap < 0 ? `That is ${Math.abs(gap).toFixed(1)} points below the ${Math.round(target * 100)}% promise: the model was more sure of itself than it should have been.`
+            : `That is ${gap.toFixed(1)} points above the ${Math.round(target * 100)}% promise: the answer sets were honest, even cautious.`);
+      } else {
+        lines.push(onLine ? `Along this line, the model's top guess was right ${pct(v)} of the time.` : `Here the model's top guess was right ${pct(v)} of the time.`);
+      }
+      lines.push(`Minute ${x.toFixed(1)}, averaged over ${span(y)}.`);
+      const shift = [...(d.shifts || [])].reverse().find((s) => s.t <= x);
+      if (shift) lines.push(`${SHIFT_NAMES[shift.label] || shift.label} began at minute ${shift.t.toFixed(1)}, ${(x - shift.t).toFixed(1)} minutes earlier.`);
+      const ev = [...(pol.events || [])].reverse().find((e) => e.t <= x && x - e.t <= 5);
+      if (ev) lines.push(`Latest reaction: ${EVENT_NAMES[ev.type].toLowerCase()} at minute ${ev.t.toFixed(1)}.`);
+      return { title: `${name}${onLine ? " line" : " here"}: ${pct(v)}`, lines };
+    },
+  });
 }
 
 function renderTable() {
@@ -352,6 +416,7 @@ function buildTabs() {
   const focus = $("focus");
   for (const p of ORDER) focus.append(html("option", { value: p }, POLICY_SHORT[p]));
   focus.addEventListener("change", () => { state.focus = focus.value; renderCharts(); });
+  document.querySelectorAll("#mapMetric button").forEach((b) => b.addEventListener("click", () => { state.mapMetric = b.dataset.m; renderTrustMap(); }));
   document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.v)));
 }
 

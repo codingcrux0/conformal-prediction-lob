@@ -48,7 +48,7 @@ If the install fails on a Mac:
 
 | View | What you see |
 |---|---|
-| **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. |
+| **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run also has a contour map of coverage or accuracy over time: hover a line to see what it means. |
 | **Real market** | Recorded Bitcoin order books from Binance replayed through every approach. |
 | **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Eight charts, the live order book, a confusion matrix, monitor levels, answer-set sizes, 24 session statistics and a CSV export. No account or key. |
 | **Your data** | Upload an order book CSV and get the same scoreboard and charts. |
