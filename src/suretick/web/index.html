@@ -360,24 +360,7 @@ suretick serve</code></pre>
 
     <section id="about" class="about">
       <h2>How it works</h2>
-      <div id="how" class="how glass-surface" hidden>
-        <div id="warp" class="warp-stage"></div>
-        <div class="how-foot">
-          <button type="button" id="howPrev" class="how-nav" aria-label="Previous step">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
-          </button>
-          <div class="how-caption">
-            <span id="howNum" class="step-num"></span>
-            <h3 id="howTitle"></h3>
-            <p id="howText"></p>
-          </div>
-          <button type="button" id="howNext" class="how-nav" aria-label="Next step">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
-          </button>
-        </div>
-        <div id="howDots" class="how-dots" role="group" aria-label="Choose a step"></div>
-      </div>
-      <div id="howCards" class="cols">
+      <div class="cols">
         <div class="about-card glass-surface"><span class="step-num">01</span><h3>1. Forecast</h3><p>A gradient-boosted model reads the order book (who wants to buy or sell, and how much) and estimates whether the price will go down, stay flat or go up in the next second.</p></div>
         <div class="about-card glass-surface"><span class="step-num">02</span><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain.</p></div>
         <div class="about-card glass-surface"><span class="step-num">03</span><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain only for the second.</p></div>
@@ -414,7 +397,6 @@ suretick serve</code></pre>
   <div id="tip" class="tip" hidden></div>
   <script src="contour.js?v=dev"></script>
   <script src="app.js?v=dev"></script>
-  <script src="carousel.js?v=dev"></script>
   <script src="effects.js?v=dev"></script>
 </body>
 </html>

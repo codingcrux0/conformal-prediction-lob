@@ -43,7 +43,6 @@
   --lens-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(226, 236, 248, 0.62) 55%, rgba(255, 255, 255, 0.94) 100%);
   --lens-rim: inset 0 0 0 1.25px rgba(255, 255, 255, 0.92), inset 0 2px 2px -1px #ffffff, inset 0 -2px 2px -1px rgba(37, 99, 235, 0.25);
   --pill-bg: rgba(255, 255, 255, 0.56);
-  --warp-bg: #eef2f6;
   --grid-line: rgba(15, 23, 42, 0.045);
   --orb-1: rgba(56, 189, 248, 0.26);
   --orb-2: rgba(59, 130, 246, 0.20);
@@ -78,7 +77,6 @@ html.dark {
   --lens-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(120, 170, 255, 0.10) 50%, rgba(255, 255, 255, 0.20) 100%);
   --lens-rim: inset 0 0 0 1.25px rgba(236, 240, 248, 0.38), inset 0 2px 2px -1px rgba(255, 255, 255, 0.78), inset 0 -2px 2px -1px rgba(100, 160, 255, 0.40);
   --pill-bg: rgba(9, 13, 24, 0.74);
-  --warp-bg: #0a1220;
   --grid-line: rgba(148, 163, 184, 0.045);
   --orb-1: rgba(56, 189, 248, 0.18);
   --orb-2: rgba(99, 102, 241, 0.18);
@@ -1005,7 +1003,6 @@ body.hero-ready .hero-stagger {
 .reveal.is-in { opacity: 1; transform: none; }
 .reveal.reveal-fast { transition-duration: 0.01s; transition-delay: 0s; }
 .about > h2.reveal { transform: translateX(-24px); }
-.how.reveal { transform: translateY(48px) scale(0.96); }
 
 /* Reading progress and header shadow */
 .scroll-progress {
@@ -1064,61 +1061,6 @@ body.hero-ready .hero-stagger {
 }
 .update-bar button:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .ver { font-size: 12.5px; color: var(--muted); }
-
-/* ---------------- How it works: warp carousel ---------------- */
-.about.how-on .cols { display: none; }
-.how { display: grid; gap: 14px; border-radius: 22px; padding: 14px; margin: 18px 0 22px; }
-.how[hidden] { display: none; }
-.warp-stage {
-  position: relative;
-  width: 100%;
-  height: clamp(340px, 46vw, 460px);
-  border-radius: 16px;
-  overflow: hidden;
-  background: var(--warp-bg);
-  border: 1px solid var(--line);
-  cursor: grab;
-}
-.warp-stage:active { cursor: grabbing; }
-.warp-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.how-foot { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 0 4px; }
-.how-caption { min-height: 112px; }
-.how-caption h3 { margin: 0 0 6px; font-size: 20px; }
-.how-caption p { margin: 0; color: var(--muted); font-size: 14.5px; max-width: 52em; }
-.how-caption.swap { animation: howSwap 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
-@keyframes howSwap { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.how-nav {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--bg) 70%, transparent);
-  color: var(--ink);
-  cursor: pointer;
-  padding: 0;
-}
-.how-nav:hover { border-color: var(--accent); color: var(--accent); }
-.how-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.how-dots { display: flex; justify-content: center; gap: 8px; padding-bottom: 4px; }
-.how-dots button {
-  width: 8px;
-  height: 8px;
-  padding: 0;
-  border-radius: 999px;
-  border: 0;
-  background: var(--line);
-  cursor: pointer;
-  transition: width 0.3s ease, background-color 0.3s ease;
-}
-.how-dots button[aria-current="true"] { width: 26px; background: var(--accent); }
-.how-dots button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-@media (max-width: 560px) {
-  .how-foot { grid-template-columns: 1fr; }
-  .how-nav { display: none; }
-  .how-caption { min-height: 150px; }
-}
 
 /* ---------------- Contour map ---------------- */
 .seg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px; border: 1px solid var(--line); margin: 4px 0 10px; }

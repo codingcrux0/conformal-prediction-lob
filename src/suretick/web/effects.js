@@ -451,7 +451,7 @@
     if (prefersReduced() || typeof IntersectionObserver !== "function") return;
     const SELECTORS = [
       ".views-dock", ".view .intro", ".controls", ".story", ".scoreboard-wrap", ".chart-toolbar", "figure.chart",
-      ".table-view", ".live-top > .now", ".panels > .panel", "#liveStats", ".about > h2", ".how", ".about-card", ".limits-box", ".install-box",
+      ".table-view", ".live-top > .now", ".panels > .panel", "#liveStats", ".about > h2", ".about-card", ".limits-box", ".install-box",
     ];
     const settle = (el) => {
       const done = () => el.classList.remove("reveal", "is-in", "reveal-fast");
@@ -493,92 +493,10 @@
     }).observe(document.querySelector("main"), { childList: true, subtree: true });
   }
 
-  // ------------------------------------------------------------------ 8. How it works: warp carousel
-  const STEPS = [
-    { title: "Time per forecast\nthe slowest 1%", value: "0.058", unit: "ms", footer: "One core, a 1 ms budget", detail: "ring",
-      numeral: ["#3ad2ff", "#8cf6ff"], accent: "#7fe8ff", glow: "#12b0e8",
-      mesh: ["#022852", "#031e3f", "#031934", "#021831", "#021b36", "#022246", "#022345", "#020e1e", "#01040f", "#000416", "#020b31", "#021c57", "#01172f", "#01010c", "#03001d", "#0a0f4c", "#112383", "#0b36af", "#021142", "#050b47", "#0c2e8f", "#165bd4", "#1675fd", "#167bff", "#03288e", "#0438af", "#0d66e7", "#107eec", "#30afff", "#71dcff", "#0356e8", "#0259ec", "#0945b0", "#001a49", "#3f7c9d", "#d4ffff", "#0365ff", "#0256ea", "#052a87", "#00001f", "#1f4c7b", "#9ee7ff"] },
-    { title: "Coverage promise\nof every answer set", value: "90", unit: "%", footer: "The truth is inside the set", detail: "slider", labels: ["0%", "100%"],
-      numeral: ["#e2a6ff", "#fff6ff"], accent: "#d9a8ff", glow: "#62bce8",
-      mesh: ["#4c2d5f", "#3b2245", "#3e285b", "#33204f", "#381844", "#572571", "#644096", "#4f3688", "#8358f6", "#8d54f3", "#5e20ac", "#6e24b7", "#482e6d", "#261b48", "#825bf6", "#d48cff", "#d07bff", "#b359ff", "#2d1837", "#140a1b", "#2c1d66", "#3a2383", "#693bca", "#8b42ef", "#411c5b", "#300753", "#3b006e", "#500f79", "#7e31c1", "#9541f3", "#44245a", "#3f0c69", "#6f15b9", "#d17cff", "#e2a3ff", "#a668ff", "#4b2f60", "#4d2172", "#6819aa", "#9b48dc", "#965dc9", "#7745c4"] },
-    { title: "Time to notice a\nharmful change", value: "14", unit: "s", footer: "Up to 18 s in simulated runs", detail: "wave",
-      numeral: ["#f4eeb6", "#c4c688"], accent: "#f6efc0", glow: "#dacbe9",
-      mesh: ["#ff623e", "#f57337", "#e49435", "#fba03f", "#ef6b36", "#f14c36", "#f29a3e", "#a0a92e", "#a2ba36", "#fffe65", "#ffd852", "#f2863b", "#a5b12e", "#46821d", "#6a6127", "#b88b44", "#b6bd41", "#c4b838", "#7e9f27", "#3b5a19", "#412c10", "#0d1700", "#255b0c", "#98ad28", "#a5b232", "#3e7c1e", "#002800", "#00300f", "#5b9745", "#c1b833", "#f3983b", "#b3b431", "#6fa31f", "#9bc976", "#edd896", "#fd8c3d", "#ff5f3b", "#ff7d47", "#ffa880", "#ffc1d8", "#ff8d99", "#ff5438"] },
-    { title: "Coverage when a\nharmful regime returns", value: "90", unit: "%", footer: "A model that never updates: 62%", detail: "none",
-      numeral: ["#fffdf8", "#e8603f"], accent: "#ff6a3d", glow: "#6cc0ea",
-      mesh: ["#48001c", "#400119", "#41011d", "#4b021e", "#47021a", "#480019", "#7e0036", "#8c0033", "#4b0120", "#10000c", "#1f010b", "#390116", "#e84396", "#ff568c", "#dc433c", "#0e0705", "#090004", "#2f0213", "#ff9fd9", "#ff6f90", "#a53625", "#190d05", "#050002", "#2f0110", "#ff67b5", "#b11348", "#000000", "#11000c", "#3e021b", "#8a0c31", "#e31771", "#5d0027", "#3a0021", "#620030", "#640627", "#dc184a", "#c10b5f", "#920245", "#ab054f", "#910041", "#650226", "#c01240"] },
-  ];
-
-  function setupHowItWorks() {
-    const how = document.getElementById("how");
-    const stage = document.getElementById("warp");
-    const source = [...document.querySelectorAll("#howCards .about-card")];
-    if (!how || !stage || source.length !== STEPS.length || typeof window.createWarpCarousel !== "function") return;
-    const words = source.map((c) => ({
-      num: c.querySelector(".step-num").textContent, title: c.querySelector("h3").textContent, text: c.querySelector("p").textContent,
-    }));
-    const num = document.getElementById("howNum"), title = document.getElementById("howTitle"), text = document.getElementById("howText");
-    const caption = document.querySelector(".how-caption"), dots = document.getElementById("howDots");
-    const dotEls = words.map((w, i) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.setAttribute("aria-label", w.title);
-      b.addEventListener("click", () => carousel && carousel.go(i));
-      dots.append(b);
-      return b;
-    });
-    let carousel = null, shown = -1;
-    const show = (i) => {
-      if (i === shown) return;
-      const first = shown < 0;
-      shown = i;
-      num.textContent = `${words[i].num} of ${String(words.length).padStart(2, "0")}`;
-      title.textContent = words[i].title;
-      text.textContent = words[i].text;
-      dotEls.forEach((d, k) => d.setAttribute("aria-current", k === i ? "true" : "false"));
-      if (!first && !prefersReduced()) {
-        caption.classList.remove("swap");
-        void caption.offsetWidth;  // restart the fade
-        caption.classList.add("swap");
-      }
-    };
-    const start = () => {
-      try {
-        carousel = window.createWarpCarousel(stage, {
-          cards: STEPS, background: getComputedStyle(document.documentElement).getPropertyValue("--warp-bg").trim() || "#eef2f6",
-          autoplay: true, interval: 5, step: 1, ariaLabel: "How it works, in four steps", onIndexChange: show,
-        });
-      } catch (err) {
-        console.warn("The carousel could not start; showing the plain cards.", err);
-        return;
-      }
-      how.hidden = false;
-      document.getElementById("about").classList.add("how-on");
-      document.getElementById("howPrev").addEventListener("click", () => carousel.prev());
-      document.getElementById("howNext").addEventListener("click", () => carousel.next());
-      // The stage colour follows the light and dark theme.
-      new MutationObserver(() => {
-        carousel.setBackground(getComputedStyle(document.documentElement).getPropertyValue("--warp-bg").trim());
-      }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    };
-    // Build it once the section is close to the screen, after the card font has loaded.
-    const ready = () => {
-      const font = document.fonts && document.fonts.load ? document.fonts.load('300 48px "Inter"') : Promise.resolve();
-      font.catch(() => {}).then(start);
-    };
-    const section = document.getElementById("about");
-    if (typeof IntersectionObserver !== "function") { ready(); return; }
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) { io.disconnect(); ready(); }
-    }, { rootMargin: "400px 0px" });
-    io.observe(section);
-  }
-
   setupThemeToggle();
   setupLenses();
   setupChartAnimations();
   setupPreloader();
   setupGlassPolish();
   setupScroll();
-  setupHowItWorks();
 })();

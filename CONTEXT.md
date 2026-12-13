@@ -161,16 +161,15 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   plain sentence. README has an install-error table; the site install box uses a virtual
   environment (`python3 -m venv`) because macOS has no `pip`, Apple's Python is 3.9, and
   Homebrew's refuses global installs.
-* **Polish pass (13 Dec, 0.3.4)**: owner asked for no team or maker details on the site, so the
-  team section, the menu link and the footer credit are gone (README/docs keep them); the
+* **Polish pass (13 Dec, 0.3.4 and 0.3.5)**: owner asked for no team or maker details on the site,
+  so the team section, the menu link and the footer credit are gone (README/docs keep them); the
   hackathon name is also off the intro and hero. Scroll: progress bar, header shadow, hero and
   background drift, and blocks that rise in with a short stagger (`setupScroll` in `effects.js`,
-  classes are removed after the animation so hover tilt works; off under reduced motion). "How it
-  works" is now a 3D warp carousel (`carousel.js`, a plain-JS port of "Warp Carousel" by Louis
-  Studios; WebGL2 with a 2D fallback; the four plain cards stay in the HTML as the no-JS
-  fallback and supply the caption text). Contour map (`contour.js`, marching squares after
-  PrequelUI Animate's MIT "Topographic Lines", without its pointer distortion because a data map
-  must not bend the data): on every result page, time across, averaging span up, coverage or
-  accuracy of the chosen policy; hover a line for what it means (promise gap, nearest shift, latest
-  reaction). Licence of Warp Carousel is not stated in the pasted code: confirm before the final
-  submission. A live depth map was not built: the live engine keeps only 5 book levels per side.
+  classes are removed after the animation so hover tilt works; off under reduced motion). Contour
+  map (`contour.js`, marching squares after PrequelUI Animate's MIT "Topographic Lines", without
+  its pointer distortion because a data map must not bend the data): on every result page, time
+  across, averaging span up, coverage or accuracy of the chosen policy; hover a line for what it
+  means (promise gap, nearest shift, latest reaction). A live depth map was not built: the live
+  engine keeps only 5 book levels per side. **"How it works" stays as four plain cards.** A 3D warp
+  carousel was tried in 0.3.4 and the owner rejected it ("the content looks insanely bad"), so it
+  was removed in 0.3.5; do not bring it back.
