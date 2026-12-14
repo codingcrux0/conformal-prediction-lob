@@ -583,6 +583,10 @@ class LiveEngine:
                 "value": round(float(self.value), 2),
                 "abst": round(sum(a for _, _, a in r) / len(r), 4) if enough else None,
                 "size": round(sum(self.recent_size) / len(self.recent_size), 3) if self.recent_size else None,
+                # Share of the last minute's forecasts with 0, 1, 2 and 3 answers (adds to 1).
+                "mix": [round(self.recent_size.count(k) / len(self.recent_size), 3) for k in range(4)]
+                if enough
+                else None,
                 "spread": round(2 * float(self.half_spread[self._i(t)]), 2),
                 "imb": round(self.imbalance, 3),
                 "cusum": round(self.cusum.S / self.cusum.threshold, 3) if self.cusum else None,

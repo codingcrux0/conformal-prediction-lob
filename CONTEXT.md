@@ -200,6 +200,9 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   fallback was a 1 s candle holding one price sample. Live points now carry the open/high/low of their second
   (`o`, `h`, `l`, from the ten 100 ms steps); candles use 3 s or longer, and until 8 candles exist the price is a
   line with a note. "Answer set sizes" is now a donut (four shares of one whole, with a legend and hover).
+  0.4.2: the average-answers line became "What the model says over time", a stacked area of the 0/1/2/3-answer
+  shares (`mix` on each live point; `drawChart` got `stack: true`). Idea from a pasted TanStack streamgraph
+  (React, made-up data, not used); a wiggle baseline was left out because the layers always add to 100%.
 * **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
   "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
   0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains

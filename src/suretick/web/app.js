@@ -122,7 +122,19 @@ function drawChart(host, spec, group) {
     const t = svg("text", { x: sx(s.t) + 4, y: m.t + 6, class: "shiftlabel" }, root);
     t.textContent = SHIFT_NAMES[s.label] || s.label;
   }
-  for (const s of [...series].reverse()) {  // first series (ours) is drawn last, so it stays on top
+  if (spec.stack) {  // filled areas piled on a zero baseline: the layers add up to the whole
+    const rows = x.map((_, i) => i).filter((i) => series.every((s) => s.values[i] != null));
+    let lower = x.map(() => 0);
+    for (const s of series) {
+      const upper = lower.map((l, i) => l + (s.values[i] ?? 0));
+      if (rows.length > 1) {
+        const top = rows.map((i, n) => `${n ? "L" : "M"}${sx(x[i]).toFixed(1)},${sy(upper[i]).toFixed(1)}`).join("");
+        const base = [...rows].reverse().map((i) => `L${sx(x[i]).toFixed(1)},${sy(lower[i]).toFixed(1)}`).join("");
+        svg("path", { d: `${top}${base}Z`, fill: s.color, "fill-opacity": 0.85, stroke: css("--bg"), "stroke-width": 1, "stroke-linejoin": "round" }, root);
+      }
+      lower = upper;
+    }
+  } else for (const s of [...series].reverse()) {  // first series (ours) is drawn last, so it stays on top
     const d = s.values.map((v, i) => (v == null ? "" : `${i && s.values[i - 1] != null ? "L" : "M"}${sx(x[i]).toFixed(1)},${sy(v).toFixed(1)}`)).join("");
     svg("path", {
       d, fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "",
@@ -132,7 +144,7 @@ function drawChart(host, spec, group) {
   if (events) drawEvents(root, events, sx, H - m.b - 10, color(state.focus));
 
   const cross = svg("line", { y1: m.t - 4, y2: H - m.b, class: "cross", visibility: "hidden" }, root);
-  const dots = series.map((s) => svg("circle", { r: 4, fill: s.color, stroke: css("--bg"), "stroke-width": 2, visibility: "hidden" }, root));
+  const dots = (spec.stack ? [] : series).map((s) => svg("circle", { r: 4, fill: s.color, stroke: css("--bg"), "stroke-width": 2, visibility: "hidden" }, root));
   const catcher = svg("rect", { x: m.l, y: m.t - 4, width: W - m.l - m.r, height: H - m.t - m.b + 4, fill: "transparent" }, root);
   const chart = {
     setCross(i) {
@@ -943,7 +955,13 @@ function renderLiveCharts() {
   const vlo = Math.min(0, ...vals), vhi = Math.max(0, ...vals), vpad = (vhi - vlo) * 0.08 || 1;
   at("l-value", { series: [{ name: "Market-maker value", color: css("--s1"), values: vals }], domain: [vlo - vpad, vhi + vpad], ref: 0, left: 56, fmt: { axis: (v) => (v === 0 ? "0" : signed(v, Math.abs(vhi - vlo) < 20 ? 1 : 0)), tip: (v) => signed(v, 1) + " ticks" }, label: "Live cumulative market-maker value" });
   at("l-abst", { series: [{ name: "Not sure", color: css("--s2"), values: pts.map((p) => p.abst) }], domain: [0, 1], fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live share of forecasts where the model abstains" });
-  at("l-size", { series: [{ name: "Average answers", color: css("--s3"), values: pts.map((p) => p.size) }], domain: [0, 3], ref: 1, fmt: { axis: (v) => String(v), tip: (v) => (v == null ? "n/a" : v.toFixed(2)) }, label: "Live average answer set size" });
+  const mixAt = (k) => pts.map((p) => (p.mix ? p.mix[k] : null));
+  at("l-size", {
+    stack: true,
+    series: [[1, "1 answer: confident", css("--s3")], [2, "2 answers: not sure", css("--s2")], [3, "3 answers: no idea", css("--muted")], [0, "0 answers: nothing fits", css("--s1")]]
+      .map(([k, name, color]) => ({ name, color, values: mixAt(k) })),
+    domain: [0, 1], fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live share of forecasts by answer set size",
+  });
   const mon = [
     { name: "Input monitor", color: css("--s1"), values: pts.map((p) => p.ks) },
     { name: "Error monitor", color: css("--s2"), dash: "7 4", values: pts.map((p) => p.cusum) },

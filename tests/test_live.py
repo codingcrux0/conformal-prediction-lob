@@ -77,6 +77,8 @@ def test_live_points_carry_the_second_price_range(replay):
     ranged = [p for p in eng.series if "h" in p]
     assert len(ranged) > 100
     assert all(p["l"] <= p["o"] <= p["h"] and p["l"] <= p["mid"] <= p["h"] for p in ranged)
+    mixed = [p["mix"] for p in eng.series if p.get("mix")]
+    assert mixed and all(len(m) == 4 and abs(sum(m) - 1) < 0.01 for m in mixed)
     assert any(p["h"] > p["l"] for p in ranged)  # a one-second candle can have a real body and wicks
 
 
