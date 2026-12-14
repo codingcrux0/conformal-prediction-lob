@@ -881,45 +881,60 @@ function renderLivePanels(s) {
 
   // answer-set sizes
   const sizes = $("pSizes"), Z = s.set_sizes || [], tot = Z.reduce((a, v) => a + v, 0);
-  sizes.replaceChildren();
   if (tot) {
     // A donut: four shares of one whole (every forecast checked so far), with the numbers beside it.
+    // Built once, then only its arcs and numbers change, so it never flickers.
     const parts = [[1, "1 answer: confident", css("--s3")], [2, "2 answers: not sure", css("--s2")], [3, "3 answers: no idea", css("--muted")], [0, "0 answers: nothing fits", css("--s1")]];
-    const R = 52, r = 34, NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
-    svg.setAttribute("viewBox", "-60 -60 120 120"); svg.setAttribute("class", "donut"); svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", `Answer set sizes: ${pct(Z[1] / tot)} confident`);
+    const R = 52, r = 34, NS = "http://www.w3.org/2000/svg";
+    let d = sizes._donut;
+    if (!d || d.wrap.parentNode !== sizes) {
+      sizes.replaceChildren();
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", "-60 -60 120 120"); svg.setAttribute("class", "donut"); svg.setAttribute("role", "img");
+      d = sizes._donut = { svg, segs: [], lis: [], Z: Z, tot: tot };
+      parts.forEach(([k, label]) => {
+        const seg = document.createElementNS(NS, "path");
+        seg.setAttribute("stroke", "var(--bg, #fff)"); seg.setAttribute("stroke-width", 2);
+        seg.addEventListener("pointermove", (e) => {
+          const z = d.Z[k] || 0;
+          showTip(`<div class="h">${label}</div><div class="r"><span class="k">Forecasts</span><b>${num(z)}</b></div><div class="r"><span class="k">Share</span><b>${pct(z / d.tot)}</b></div>`, e.clientX, e.clientY);
+        });
+        seg.addEventListener("pointerleave", () => { $("tip").hidden = true; });
+        d.segs.push(seg); svg.append(seg);
+      });
+      const mid = document.createElementNS(NS, "text");
+      mid.setAttribute("text-anchor", "middle"); mid.setAttribute("class", "donut-mid");
+      d.big = document.createElementNS(NS, "tspan"); d.small = document.createElementNS(NS, "tspan");
+      d.big.setAttribute("x", 0); d.big.setAttribute("y", 4);
+      d.small.setAttribute("x", 0); d.small.setAttribute("y", 18); d.small.textContent = "confident";
+      mid.append(d.big, d.small); svg.append(mid);
+      const legend = html("ul", { class: "donut-key" });
+      parts.forEach(([, label, color]) => {
+        const li = html("li"), dot = html("i"), val = html("b");
+        dot.style.background = color;
+        li.append(dot, html("span", {}, label), val);
+        d.lis.push(val); legend.append(li);
+      });
+      d.wrap = html("div", { class: "donut-wrap" });
+      d.wrap.append(svg, legend);
+      sizes.append(d.wrap);
+    }
+    d.Z = Z; d.tot = tot;
+    d.svg.setAttribute("aria-label", `Answer set sizes: ${pct(Z[1] / tot)} confident`);
     const pos = (a, rad) => `${(rad * Math.sin(a)).toFixed(2)},${(-rad * Math.cos(a)).toFixed(2)}`;
     let a0 = 0;
-    parts.forEach(([k, label, color]) => {
-      const share = Z[k] / tot;
-      if (!share) return;
+    parts.forEach(([k, , color], i) => {
+      const share = Z[k] / tot, seg = d.segs[i];
+      d.lis[i].textContent = `${num(Z[k])} · ${pct(share)}`;
+      seg.setAttribute("fill", color);
+      if (!share) { seg.setAttribute("d", ""); return; }
       const a1 = a0 + Math.min(share, 0.9999) * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0;
-      const seg = document.createElementNS(NS, "path");
       seg.setAttribute("d", `M${pos(a0, R)}A${R},${R} 0 ${big} 1 ${pos(a1, R)}L${pos(a1, r)}A${r},${r} 0 ${big} 0 ${pos(a0, r)}Z`);
-      seg.setAttribute("fill", color); seg.setAttribute("stroke", "var(--bg, #fff)"); seg.setAttribute("stroke-width", 2);
-      seg.addEventListener("pointermove", (e) => showTip(`<div class="h">${label}</div><div class="r"><span class="k">Forecasts</span><b>${num(Z[k])}</b></div><div class="r"><span class="k">Share</span><b>${pct(share)}</b></div>`, e.clientX, e.clientY));
-      seg.addEventListener("pointerleave", () => { $("tip").hidden = true; });
-      svg.append(seg);
       a0 = a1;
     });
-    const mid = document.createElementNS(NS, "text");
-    mid.setAttribute("text-anchor", "middle"); mid.setAttribute("class", "donut-mid");
-    const big = document.createElementNS(NS, "tspan"), small = document.createElementNS(NS, "tspan");
-    big.setAttribute("x", 0); big.setAttribute("y", 4); big.textContent = pct(Z[1] / tot);
-    small.setAttribute("x", 0); small.setAttribute("y", 18); small.textContent = "confident";
-    mid.append(big, small); svg.append(mid);
-    const legend = html("ul", { class: "donut-key" });
-    parts.forEach(([k, label, color]) => {
-      const li = html("li"), dot = html("i");
-      dot.style.background = color;
-      li.append(dot, html("span", {}, label), html("b", {}, `${num(Z[k])} · ${pct(Z[k] / tot)}`));
-      legend.append(li);
-    });
-    if (sizes.dataset.shown) svg.style.animation = "none"; else sizes.dataset.shown = "1";  // the entrance plays once
-    const wrap = html("div", { class: "donut-wrap" });
-    wrap.append(svg, legend);
-    sizes.append(wrap);
-  } else sizes.textContent = "Fills in once forecasts have been checked.";
+    d.big.textContent = pct(Z[1] / tot);
+    if (sizes.dataset.shown) d.svg.style.animation = "none"; else sizes.dataset.shown = "1";  // the entrance plays once
+  } else { sizes._donut = null; sizes.textContent = "Fills in once forecasts have been checked."; }
 
   // numbers behind it all
   const m = s.monitors || {}, lat = s.latency_ms, k = s.counts || {};

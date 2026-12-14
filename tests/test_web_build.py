@@ -83,3 +83,4 @@ def test_live_page_updates_in_place_instead_of_replacing_its_charts_and_cards():
     live = app[app.index("function renderLive(s)"):app.index("function renderLivePanels")]
     assert 'liveTiles").replaceChildren' not in live and "box.replaceChildren" not in live
     assert "#v-live figure.chart" in (WEB_DIR / "style.css").read_text()  # no blur on cards that change
+    assert "sizes._donut" in app  # the answer-size donut is built once

@@ -227,6 +227,11 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   statistics list are built once and only change text. Cards on the live page have no backdrop blur (a blur over
   content that changes every second flickers). Headless Chrome showed no blank frames either before or after,
   so this was checked by DOM changes (zero node changes per tick) rather than by eye.
+* **Stale servers cause "disappearing graphs" (14 Dec, 0.5.4)**: a `suretick serve` left running keeps the Python
+  it started with, so the footer, tab order and page code stay old until it is restarted. The user's blinking
+  charts and old tab order were version 0.5.1 still running; `pip install -U suretick` then restart fixes it.
+  Also, the answer-size donut is now built once and updated in place (`sizes._donut`). Checked on a fresh
+  0.5.4 server: eight chart svgs plus candles persist, zero blank samples over 8 s.
 * **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
   "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
   0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains
