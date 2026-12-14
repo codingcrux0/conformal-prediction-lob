@@ -725,6 +725,12 @@ figure.chart svg {
   from { opacity: 0.35; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* Why a chart is empty (no data yet, or the model is still learning). */
+.chart-wait {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 120px; padding: 0 16px; color: var(--muted); font-size: 13.5px;
+}
+figure.chart svg + .chart-wait { min-height: 0; padding: 8px 0 0; font-size: 12.5px; }
 .axis text { fill: var(--muted); font-size: 11px; }
 .axis line, .gridline { stroke: var(--line); stroke-width: 1; }
 .shiftline { stroke: var(--shift); stroke-dasharray: 4 4; }

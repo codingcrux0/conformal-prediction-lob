@@ -49,7 +49,7 @@
     const ink = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim() || "#667085";
 
     const root = el("svg", { class: "candles", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label }, host);
-    if (spec.still) root.style.animation = "none";  // a live chart grows in place: no fade-in on every update
+    if (spec.still || document.documentElement.dataset.redraw) { root.style.animation = "none"; root.dataset.still = "1"; }  // a live chart or a rebuild: no fade-in
     const axis = el("g", { class: "axis" }, root);
     for (const v of niceTicks(lo, hi, 4)) {
       el("line", { x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v), class: "gridline" }, axis);

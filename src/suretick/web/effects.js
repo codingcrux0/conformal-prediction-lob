@@ -135,8 +135,10 @@
       paintResting(next);
 
       // The charts read their colours from the theme when they are drawn, so draw them again.
+      document.documentElement.dataset.redraw = "1";  // the same charts in new colours: no entrance
       if (typeof render === "function") render();
       if (typeof renderLiveCharts === "function") renderLiveCharts();
+      setTimeout(() => delete document.documentElement.dataset.redraw, 0);
 
       if (flight.length > 0) {
         flight.forEach((a) => a.reverse());
@@ -413,7 +415,7 @@
       for (const m of mutations) {
         for (const node of m.addedNodes) {
           if (node.nodeType !== 1 || node.tagName.toLowerCase() !== "svg" || typeof node.animate !== "function") continue;
-          if (node.style.animation === "none") continue;  // still: a live chart
+          if (node.dataset.still) continue;  // a live chart: it is rebuilt every second and must never be hidden or swept
           hold(node);
         }
       }

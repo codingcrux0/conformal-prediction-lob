@@ -163,3 +163,13 @@ def _recorder():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def test_runner_tries_other_feed_addresses_when_one_is_blocked():
+    from suretick.live import FEED_URL, LiveRunner
+
+    r = LiveRunner("btcusdt")
+    assert r.urls[0] == FEED_URL.format(symbol="btcusdt")
+    assert len(r.urls) >= 3 and len(set(r.urls)) == len(r.urls)
+    custom = LiveRunner("btcusdt", url="wss://example.test/{symbol}")
+    assert len(custom.urls) == 1  # a custom address is used alone

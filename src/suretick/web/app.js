@@ -52,7 +52,7 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const state = {
   view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
   focus: "regime_bank", mapMetric: "coverage", priceKind: "candles", priceBucket: 5, pxKind: "candles", pxGroup: 3, pxCalls: true, priceCalls: true, charts: [], server: null, uploaded: null,
-  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null },
+  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0 },
 };
 
 function svg(tag, attrs = {}, parent) {
@@ -99,7 +99,7 @@ function drawChart(host, spec, group) {
   const sx = (v) => m.l + ((v - x0) / (x1 - x0)) * (W - m.l - m.r);
   const sy = (v) => H - m.b - ((v - y0) / (y1 - y0)) * (H - m.t - m.b);
   const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label }, host);
-  if (spec.still) root.style.animation = "none";  // live charts grow in place: no fade-in on every update
+  if (spec.still || document.documentElement.dataset.redraw) { root.style.animation = "none"; root.dataset.still = "1"; }  // a live chart or a rebuild: no fade-in
 
   const axis = svg("g", { class: "axis" }, root);
   for (const t of niceTicks(y0, y1, 4)) {
@@ -499,7 +499,7 @@ function renderTable() {
 
 function setHash(h) { history.replaceState(null, "", "#" + h); }
 
-const VIEWS = ["home", "how", "sim", "real", "live", "data"];
+const VIEWS = ["home", "live", "sim", "real", "data", "how"];
 // What to look at in the shared results block, per page.
 const LOOK_AT = {
   sim: "Dashed vertical lines mark when the market's rules changed. Watch how quickly each line reacts, and how far it falls first.",
@@ -699,6 +699,7 @@ async function startLive(symbol) {
 
 function startPolling() {
   stopPolling();
+  state.live.since = Date.now();
   const tick = async () => {
     try {
       const r = await fetch(`api/live/state?since=${state.live.count}`);
@@ -925,12 +926,29 @@ function chooseBucket(pts, want) {
   return { bucket: 1, candles: priceCandles(pts, 1), line: true };
 }
 
+// A line on a chart's card that says why the chart is empty; null takes it away again.
+function chartNote(host, text) {
+  let n = host.querySelector(":scope > .chart-wait");
+  if (!text) { n?.remove(); return; }
+  if (!n) { n = html("div", { class: "chart-wait", role: "status" }); host.append(n); }
+  if (n.textContent !== text) n.textContent = text;
+}
+const LIVE_HOSTS = ["l-rate", "l-price", "l-value", "l-abst", "l-size", "l-mon", "l-spread", "l-imb"];
+
 const LIVE_CANDLES = 60;
 const LIVE_WINDOW_MIN = 10;  // the live charts show the last ten minutes and scroll once that is full
 
 function renderLiveCharts() {
   const s = state.live.last, all = state.live.points;
-  if (!s || all.length < 2) return;
+  if (!s || all.length < 2) {  // nothing to draw yet: say so, rather than showing empty boxes
+    if (!s) return;
+    const late = Date.now() - state.live.since > 12000;
+    const why = late ? "Still no data from Binance. Check the internet connection and turn off any VPN, then press Start again."
+      : `${s.message || "Connecting to Binance"}. The charts fill in as data arrives.`;
+    LIVE_HOSTS.forEach((id) => { $(id).querySelector(":scope > svg")?.remove(); chartNote($(id), why); });  // also clears a past session
+    return;
+  }
+  LIVE_HOSTS.forEach((id) => chartNote($(id), null));
   // Fixed window: points are only ever added on the right, so the line grows in place instead of being redrawn.
   const t0 = all[0].s / 60, tEnd = all[all.length - 1].s / 60;
   const xDomain = tEnd - t0 <= LIVE_WINDOW_MIN ? [t0, t0 + LIVE_WINDOW_MIN] : [tEnd - LIVE_WINDOW_MIN, tEnd];
@@ -943,6 +961,8 @@ function renderLiveCharts() {
     { name: "Coverage", color: css("--s1"), width: 2.4, values: pts.map((p) => p.cov) },
     { name: "Accuracy", color: css("--s2"), width: 2, dash: "7 4", values: pts.map((p) => p.acc) },
   ];
+  const noRate = rate.every((l) => l.values.every((v) => v == null));
+  chartNote($("l-rate"), noRate ? (s.learning ? "Starts once the model has learned this market and begins forecasting." : "Appears once forecasts have been checked.") : null);
   group.push(drawChart($("l-rate"), { x, series: rate, domain: [0, 1], ref: s.target_coverage, fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live coverage and accuracy over the last minute", height: 200, xDomain, still: true }, group));
   const mids = pts.map((p) => p.mid).filter((v) => v != null);
   if (mids.length > 1) {
@@ -974,7 +994,11 @@ function renderLiveCharts() {
       group.push(drawChart($("l-price"), { x, series: [{ name: "Mid price", color: css("--s1"), values: pts.map((p) => p.mid) }], domain: [lo, hi], left: 72, fmt: { axis: axisFmt, tip: tipFmt }, label: "Live mid price", height: 180, xDomain, still: true }, group));
     }
   }
-  const at = (id, o) => group.push(drawChart($(id), { x, height: 170, xDomain, still: true, ...o }, group));
+  const at = (id, o) => {
+    group.push(drawChart($(id), { x, height: 170, xDomain, still: true, ...o }, group));
+    const none = o.series.every((l) => l.values.every((v) => v == null));  // e.g. while the model is still learning
+    chartNote($(id), none ? (s.learning ? "Starts once the model has learned this market and begins forecasting." : "Appears once forecasts have been checked.") : null);
+  };
   const vals = pts.map((p) => p.value);
   const vlo = Math.min(0, ...vals), vhi = Math.max(0, ...vals), vpad = (vhi - vlo) * 0.08 || 1;
   at("l-value", { series: [{ name: "Market-maker value", color: css("--s1"), values: vals }], domain: [vlo - vpad, vhi + vpad], ref: 0, left: 56, fmt: { axis: (v) => (v === 0 ? "0" : signed(v, Math.abs(vhi - vlo) < 20 ? 1 : 0)), tip: (v) => signed(v, 1) + " ticks" }, label: "Live cumulative market-maker value" });
@@ -1062,14 +1086,22 @@ async function main() {
   };
   await route();
   addEventListener("hashchange", route);  // the start buttons, back and forward
-  let timer;
-  // A resize rebuilds every chart; they should not play their entrance again, so effects.js is told to skip it.
+  // A rebuild that only follows a new width or a theme change is not a new chart: it must not play the entrance
+  // again (that flash looks like blinking), so drawChart and effects.js are told to skip it.
   const redraw = () => {
     document.documentElement.dataset.redraw = "1";
     renderCharts(); renderLiveCharts();
     setTimeout(() => delete document.documentElement.dataset.redraw, 0);
   };
-  new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(redraw, 120); }).observe(document.querySelector("main"));
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { render(); renderLiveCharts(); });
+  let timer, width = document.querySelector("main").clientWidth;
+  // Only a new width needs new charts. The page growing taller (live numbers, a longer log) does not.
+  new ResizeObserver(() => {
+    const w = document.querySelector("main").clientWidth;
+    if (w === width) return;
+    width = w;
+    clearTimeout(timer);
+    timer = setTimeout(redraw, 120);
+  }).observe(document.querySelector("main"));
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
 }
 if (!STALE) main();

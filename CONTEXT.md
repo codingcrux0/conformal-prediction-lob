@@ -212,6 +212,14 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   was not used; only its card look was borrowed. `tests/test_web_build.py` checks tabs against pages and links.
 * **Install line is `pip install -U suretick` (14 Dec, 0.5.1)**: plain `pip install` keeps an already installed
   older copy, so people who "ran the commands" still got the old app. Every instruction now uses `-U`.
+* **Blank, blinking Live charts and tab order (14 Dec, 0.5.2)**: the tab order is now Home, Live, Simulations,
+  Real market, Your data, How it works. Empty chart cards had no explanation while Binance data had not arrived
+  (and axes-only charts during the model's learning phase): they now say why (`chartNote`), and after 12 s
+  without data the Live page tells people to check the internet and VPN. Live chart svgs carry `data-still`
+  (effects.js no longer relies on reading `style.animation` back), rebuilds on resize or theme change skip the
+  entrance (`data-redraw`), and the resize observer only redraws when the page *width* changes (the live page
+  grew taller every second, which rebuilt every chart twice a second). The feed tries three addresses in turn
+  (`FEED_FALLBACKS`) with a clearer "Cannot reach Binance" message.
 * **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
   "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
   0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains

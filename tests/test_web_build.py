@@ -58,10 +58,18 @@ def test_every_tab_has_a_page_and_every_link_leads_somewhere():
     html = (WEB_DIR / "index.html").read_text()
     js = (WEB_DIR / "app.js").read_text()
     tabs = re.findall(r'<button role="tab" data-v="(\w+)"', html)
-    assert tabs == ["home", "how", "sim", "real", "live", "data"]  # Home comes first
+    assert tabs == ["home", "live", "sim", "real", "data", "how"]  # Home first, the explainer last
     for v in tabs:
         assert f'id="v-{v}"' in html
-    assert re.search(r'VIEWS = \["home", "how", "sim", "real", "live", "data"\]', js)
+    assert re.search(r'VIEWS = \["home", "live", "sim", "real", "data", "how"\]', js)
     for target in re.findall(r'<a [^>]*href="#(\w+)', html):
         assert target in tabs, f"a link to #{target} has no page"
     assert 'href="#home"' in html  # the brand takes you back to the landing page
+
+
+def test_live_charts_are_marked_still_so_effects_never_hides_them():
+    """A chart rebuilt every second must carry data-still, or the entrance effect blanks it each time."""
+    effects = (WEB_DIR / "effects.js").read_text()
+    assert "dataset.still" in effects
+    for name in ("app.js", "candles.js"):
+        assert 'dataset.still = "1"' in (WEB_DIR / name).read_text()

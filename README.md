@@ -46,7 +46,7 @@ If the install fails on a Mac:
 | `command not found: suretick` | The environment is not active | Run the `source` line again |
 | `Address already in use` (versions before 0.3.3) | Another SureTick is still running on port 8000 | Open `http://127.0.0.1:8000/`, or add `--port 8010`. From 0.3.3 the app moves to the next free port by itself |
 
-The app has six pages, one tab each along the top: **Home** (the landing page, with a link to every other page), **How it works** (the four ideas, the trust layer and the install steps) and the four below. Each page has its own text and charts, and the address bar follows the tab, so the back button works.
+The app has six pages, one tab each along the top: **Home** (the landing page, with a link to every other page), then **Live**, **Simulations**, **Real market**, **Your data**, and **How it works** (the four ideas, the trust layer and the install steps) last. Each page has its own text and charts, and the address bar follows the tab, so the back button works.
 
 | Page | What you see |
 |---|---|

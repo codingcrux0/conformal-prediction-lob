@@ -43,6 +43,11 @@ from .stream import StreamConfig, bank_pick
 
 MODEL_DIR = Path(__file__).parent / "live_models"
 FEED_URL = "wss://data-stream.binance.vision/stream?streams={symbol}@depth20@100ms"
+# The same public feed on other addresses: when a network or firewall blocks one, the next is tried.
+FEED_FALLBACKS = (
+    "wss://stream.binance.com:9443/stream?streams={symbol}@depth20@100ms",
+    "wss://stream.binance.com:443/stream?streams={symbol}@depth20@100ms",
+)
 LEVELS = 5
 STEP_SECONDS = 0.1
 SYMBOLS = ("btcusdt", "ethusdt", "solusdt", "bnbusdt", "xrpusdt", "dogeusdt")
@@ -713,6 +718,9 @@ class LiveRunner:
 
     def __init__(self, symbol: str, url: str = FEED_URL):
         self.symbol, self.url = symbol, url.format(symbol=symbol)
+        spare = [f.format(symbol=symbol) for f in FEED_FALLBACKS] if url == FEED_URL else []
+        self.urls = [self.url, *spare]
+        self._try = 0
         self.engine: LiveEngine | None = None
         self.status, self.message = "connecting", "Connecting to Binance"
         self.lock = threading.Lock()
@@ -776,8 +784,9 @@ class LiveRunner:
         while not self._stop.is_set():
             ticker = None
             try:
+                url = self.urls[self._try % len(self.urls)]
                 async with websockets.connect(
-                    self.url, ssl=ctx, ping_interval=20, open_timeout=10, max_size=2**22
+                    url, ssl=ctx, ping_interval=20, open_timeout=10, max_size=2**22
                 ) as ws:
                     backoff = 1.0
                     ticker = asyncio.create_task(self._tick())
@@ -796,14 +805,19 @@ class LiveRunner:
                             self._make_engine(np.r_[bp, ap])
             except (OSError, asyncio.TimeoutError, websockets.WebSocketException) as e:
                 self.status = "reconnecting"
-                self.message = f"Connection lost ({type(e).__name__}); retrying in {backoff:.0f} s"
+                self.message = (
+                    f"Cannot reach Binance ({type(e).__name__}). Check the internet or turn off a VPN. "
+                    f"Trying again in {backoff:.0f} s"
+                )
+                self._try += 1  # the next attempt uses the next address
                 await asyncio.sleep(backoff)
-                backoff = min(backoff * 2, 30)
+                backoff = min(backoff * 2, 15)
             except Exception as e:  # noqa: BLE001 - one bad moment must not end a live session
                 self.status = "reconnecting"
                 self.message = f"Unexpected error ({type(e).__name__}: {e}); retrying in {backoff:.0f} s"
+                self._try += 1
                 await asyncio.sleep(backoff)
-                backoff = min(backoff * 2, 30)
+                backoff = min(backoff * 2, 15)
             finally:
                 if ticker:
                     ticker.cancel()
