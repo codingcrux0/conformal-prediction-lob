@@ -62,21 +62,50 @@
 
   <header class="top glass-nav">
     <div class="top-inner">
-      <a href="#sim/both" class="brand">
+      <a href="#home" class="brand" aria-label="SureTick home">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 17l5-6 4 3 9-9" />
           </svg>
         </span>
         <span>SureTick</span>
-        <span class="brand-badge">Order book</span>
       </a>
+      <div id="views" class="views glass-pill" role="tablist" aria-label="Pages">
+        <div id="viewsLens" class="lg-lens" aria-hidden="true">
+          <div class="lg-lens-clip">
+            <div class="lg-lens-glass"></div>
+            <div class="lg-lens-fringe"></div>
+            <div class="lg-lens-glow"></div>
+          </div>
+          <div class="lg-lens-rim"></div>
+        </div>
+        <button role="tab" data-v="home">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/></svg>
+          <span>Home</span>
+        </button>
+        <button role="tab" data-v="how">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="7.8" r="0.6" fill="currentColor"/></svg>
+          <span>How it works</span>
+        </button>
+        <button role="tab" data-v="sim">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
+          <span>Simulations</span>
+        </button>
+        <button role="tab" data-v="real">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg>
+          <span>Real market</span>
+        </button>
+        <button role="tab" data-v="live">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>
+          <span>Live</span>
+        </button>
+        <button role="tab" data-v="data">
+          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Your data</span>
+        </button>
+      </div>
       <div class="top-right">
-        <nav>
-          <a href="#about">How it works</a>
-          <a href="#install">Install</a>
-          <a href="https://github.com/codingcrux0/conformal-prediction-lob" target="_blank" rel="noreferrer">GitHub</a>
-        </nav>
+        <a class="gh-link" href="https://github.com/codingcrux0/conformal-prediction-lob" target="_blank" rel="noreferrer">GitHub</a>
         <!-- Sun/Moon Sky Theme Toggle -->
         <button
           id="themeToggle"
@@ -116,89 +145,199 @@
       <span id="updateMsg"></span>
       <button type="button" id="updateClose" aria-label="Dismiss this notice">×</button>
     </div>
-    <section class="hero">
-      <div class="hero-copy">
-        <div class="hero-pill">
-          <span class="pulse-dot" aria-hidden="true"></span>
-          <span>Order book forecasting under regime shifts</span>
+    <section id="v-home" class="view home" hidden>
+      <div class="hero">
+        <div class="hero-copy">
+          <div class="hero-pill">
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span>Order book forecasting under regime shifts</span>
+          </div>
+          <h1>A market forecast that <span class="hero-accent">knows when it stops working</span></h1>
+          <p class="lead">Markets change their rules without warning, and a model trained on yesterday's rules fails silently.
+            SureTick forecasts the next second from the order book, keeps its uncertainty honest, and retrains only when a change actually hurts.</p>
         </div>
-        <h1>A market forecast that <span class="hero-accent">knows when it stops working</span></h1>
-        <p class="lead">Markets change their rules without warning, and a model trained on yesterday's rules fails silently.
-          This project forecasts the next second of price movement from the order book, keeps its uncertainty honest,
-          and retrains only when a change actually hurts.</p>
-        <p class="start">
-          <a class="btn primary" href="#live/btcusdt">Watch it live</a>
-          <a class="btn" href="#real">See a real market</a>
-          <a class="btn" href="#data">Try your own data</a>
-        </p>
+
+        <aside class="hero-glass glass-surface" aria-label="System highlights">
+          <div class="hero-glass-head">
+            <span>At a glance</span>
+            <span class="live-badge">Promise: 90% coverage</span>
+          </div>
+          <div class="hero-metrics">
+            <div class="hm">
+              <span class="hm-k">Coverage when a harmful regime returns</span>
+              <strong class="hm-v accent">89%</strong>
+              <small>A model that never updates: 62%</small>
+            </div>
+            <div class="hm">
+              <span class="hm-k">Time to notice a harmful change</span>
+              <strong class="hm-v">14–18 s</strong>
+              <small>Noticed in 100% of simulated runs</small>
+            </div>
+            <div class="hm">
+              <span class="hm-k">Commit promise</span>
+              <strong class="hm-v good">65%</strong>
+              <small>It acts only when recently right at least this often</small>
+            </div>
+            <div class="hm">
+              <span class="hm-k">Time per forecast (slowest 1%)</span>
+              <strong class="hm-v">0.057 ms</strong>
+              <small>One core, against a 1 ms budget</small>
+            </div>
+          </div>
+        </aside>
       </div>
 
-      <aside class="hero-glass glass-surface" aria-label="System highlights">
-        <div class="hero-glass-head">
-          <span>At a glance</span>
-          <span class="live-badge">Promise: 90% coverage</span>
+      <h2 class="sec-title">Explore</h2>
+      <div class="explore">
+        <a class="xcard" href="#sim">
+          <span class="xicon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg></span>
+          <b>Simulations</b>
+          <span>Markets with changes injected at known times. See how fast each approach notices.</span>
+          <i class="go" aria-hidden="true">Open</i>
+        </a>
+        <a class="xcard" href="#real">
+          <span class="xicon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg></span>
+          <b>Real market</b>
+          <span>Recorded Bitcoin order books, replayed through every approach.</span>
+          <i class="go" aria-hidden="true">Open</i>
+        </a>
+        <a class="xcard primary" href="#live/btcusdt">
+          <span class="xicon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg></span>
+          <b>Live</b>
+          <span>The whole system forecasting Binance's order book, second by second.</span>
+          <i class="go" aria-hidden="true">Watch it live</i>
+        </a>
+        <a class="xcard" href="#data">
+          <span class="xicon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></span>
+          <b>Your data</b>
+          <span>Upload an order book CSV and replay every approach on it.</span>
+          <i class="go" aria-hidden="true">Open</i>
+        </a>
+      </div>
+
+      <h2 class="sec-title">What it does</h2>
+      <div class="fgrid top3">
+        <article class="fcard">
+          <h3>Says “not sure” instead of guessing</h3>
+          <p>Every forecast comes with a set of answers. One answer means confident.</p>
+          <svg class="ill ill-sets" viewBox="0 0 240 110" aria-hidden="true">
+            <g class="chip c-down"><rect x="14" y="22" width="64" height="34" rx="10"/><text x="46" y="44" text-anchor="middle">Down</text></g>
+            <g class="chip c-flat"><rect x="88" y="22" width="64" height="34" rx="10"/><text x="120" y="44" text-anchor="middle">Flat</text></g>
+            <g class="chip c-up"><rect x="162" y="22" width="64" height="34" rx="10"/><text x="194" y="44" text-anchor="middle">Up</text></g>
+            <text class="cap cap1" x="120" y="92" text-anchor="middle">1 answer: confident</text>
+            <text class="cap cap2" x="120" y="92" text-anchor="middle">2 answers: not sure</text>
+            <text class="cap cap3" x="120" y="92" text-anchor="middle">3 answers: no idea</text>
+          </svg>
+        </article>
+        <article class="fcard">
+          <h3>Notices a harmful change in 14–18 seconds</h3>
+          <p>A drop in its own accuracy sets off the alarm, before the damage builds up.</p>
+          <svg class="ill ill-detect" viewBox="0 0 300 110" aria-hidden="true">
+            <line class="grid" x1="10" x2="290" y1="90" y2="90"/>
+            <line class="shiftmark" x1="160" x2="160" y1="10" y2="90"/>
+            <path class="trace" pathLength="1" d="M10 40 L40 36 L70 42 L100 34 L130 38 L160 40 L178 66 L196 74 L222 70 L250 78 L290 74"/>
+            <circle class="alarm-dot" cx="196" cy="74" r="5"/>
+            <circle class="alarm-ring" cx="196" cy="74" r="5"/>
+            <text class="note" x="166" y="22">Rules change</text>
+          </svg>
+        </article>
+        <article class="fcard">
+          <h3>Remembers markets it has seen before</h3>
+          <p>When a regime returns, it switches back to the model that fits.</p>
+          <svg class="ill ill-bank" viewBox="0 0 240 110" aria-hidden="true">
+            <g class="mdl m1"><rect x="14" y="24" width="64" height="44" rx="10"/><text x="46" y="51" text-anchor="middle">Model A</text></g>
+            <g class="mdl m2"><rect x="88" y="24" width="64" height="44" rx="10"/><text x="120" y="51" text-anchor="middle">Model B</text></g>
+            <g class="mdl m3"><rect x="162" y="24" width="64" height="44" rx="10"/><text x="194" y="51" text-anchor="middle">Model C</text></g>
+            <text class="cap" x="120" y="96" text-anchor="middle">Switches in seconds, no retraining</text>
+          </svg>
+        </article>
+      </div>
+      <div class="fgrid bottom3">
+        <article class="fcard">
+          <h3>Stands down when the model stops working</h3>
+          <p>The trust layer acts, holds or stands down, whatever model sits underneath.</p>
+          <svg class="ill ill-trust" viewBox="0 0 300 110" aria-hidden="true">
+            <rect class="zone z-act" x="14" y="34" width="86" height="30" rx="10"/>
+            <rect class="zone z-hold" x="104" y="34" width="88" height="30" rx="10"/>
+            <rect class="zone z-stand" x="196" y="34" width="90" height="30" rx="10"/>
+            <text class="zl" x="57" y="54" text-anchor="middle">Act</text>
+            <text class="zl" x="148" y="54" text-anchor="middle">Hold</text>
+            <text class="zl" x="241" y="54" text-anchor="middle">Stand down</text>
+            <circle class="marker" cx="40" cy="78" r="6"/>
+          </svg>
+        </article>
+        <article class="fcard">
+          <h3>0.057 ms per forecast</h3>
+          <p>The slowest 1% of forecasts, on one core. The budget is 1 ms.</p>
+          <svg class="ill ill-belt" viewBox="0 0 300 110" aria-hidden="true">
+            <path id="beltPath" class="belt" d="M-20 78C30 78 60 40 150 40C240 40 270 78 320 78"/>
+            <g class="rider"><rect x="-9" y="-9" width="18" height="18" rx="5"/><animateMotion dur="7s" begin="0s" repeatCount="indefinite" rotate="auto"><mpath href="#beltPath"/></animateMotion></g>
+            <g class="rider"><rect x="-9" y="-9" width="18" height="18" rx="5"/><animateMotion dur="7s" begin="-1.75s" repeatCount="indefinite" rotate="auto"><mpath href="#beltPath"/></animateMotion></g>
+            <g class="rider"><rect x="-9" y="-9" width="18" height="18" rx="5"/><animateMotion dur="7s" begin="-3.5s" repeatCount="indefinite" rotate="auto"><mpath href="#beltPath"/></animateMotion></g>
+            <g class="rider"><rect x="-9" y="-9" width="18" height="18" rx="5"/><animateMotion dur="7s" begin="-5.25s" repeatCount="indefinite" rotate="auto"><mpath href="#beltPath"/></animateMotion></g>
+          </svg>
+        </article>
+        <article class="fcard">
+          <h3>Runs on your own order book data</h3>
+          <p>Upload a CSV and every approach is replayed on it. Nothing leaves your computer.</p>
+          <svg class="ill ill-csv" viewBox="0 0 300 110" aria-hidden="true">
+            <g class="rows"><rect x="16" y="22" width="90" height="9" rx="4"/><rect x="16" y="40" width="74" height="9" rx="4"/><rect x="16" y="58" width="84" height="9" rx="4"/><rect x="16" y="76" width="66" height="9" rx="4"/></g>
+            <path class="arrow" d="M120 54h34m-9-8 9 8-9 8"/>
+            <line class="grid" x1="176" x2="288" y1="88" y2="88"/>
+            <path class="trace" pathLength="1" d="M176 70 L196 58 L214 64 L234 40 L254 48 L274 28 L288 34"/>
+          </svg>
+        </article>
+      </div>
+
+      <div class="home-install glass-surface" id="homeInstall">
+        <div>
+          <b>Run it on your own computer</b>
+          <span>Live mode and your own data need the app running locally.</span>
         </div>
-        <div class="hero-metrics">
-          <div class="hm">
-            <span class="hm-k">Coverage when a harmful regime returns</span>
-            <strong class="hm-v accent">89%</strong>
-            <small>A model that never updates: 62%</small>
-          </div>
-          <div class="hm">
-            <span class="hm-k">Time to notice a harmful change</span>
-            <strong class="hm-v">14–18 s</strong>
-            <small>Noticed in 100% of simulated runs</small>
-          </div>
-          <div class="hm">
-            <span class="hm-k">Commit promise</span>
-            <strong class="hm-v good">65%</strong>
-            <small>It acts only when recently right at least this often</small>
-          </div>
-          <div class="hm">
-            <span class="hm-k">Time per forecast (slowest 1%)</span>
-            <strong class="hm-v">0.057 ms</strong>
-            <small>One core, against a 1 ms budget</small>
-          </div>
-        </div>
-        <div class="hero-regimes">
-          <span class="reg r-calm"><i></i>Calm: keep going</span>
-          <span class="reg r-cov"><i></i>Inputs change: reweight</span>
-          <span class="reg r-con"><i></i>Rules change: retrain or switch</span>
-        </div>
-      </aside>
+        <code id="installCmd">pip install suretick &amp;&amp; suretick serve</code>
+        <button type="button" id="copyInstall" class="copy-btn">Copy</button>
+      </div>
     </section>
 
-    <div class="views-dock">
-      <div id="views" class="views glass-pill" role="tablist" aria-label="Choose what to look at">
-        <div id="viewsLens" class="lg-lens" aria-hidden="true">
-          <div class="lg-lens-clip">
-            <div class="lg-lens-glass"></div>
-            <div class="lg-lens-fringe"></div>
-            <div class="lg-lens-glow"></div>
-          </div>
-          <div class="lg-lens-rim"></div>
-        </div>
-        <button role="tab" data-v="sim">
-          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 3 5-6"/></svg>
-          <span>Simulations</span>
-        </button>
-        <button role="tab" data-v="real">
-          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 0 0 18M12 3a14 14 0 0 1 0 18"/></svg>
-          <span>Real market</span>
-        </button>
-        <button role="tab" data-v="live">
-          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>
-          <span>Live</span>
-        </button>
-        <button role="tab" data-v="data">
-          <svg class="v-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span>Your data</span>
-        </button>
+    <section id="v-how" class="view" hidden>
+      <header class="page-head">
+        <span class="eyebrow">How it works</span>
+        <h2>Four ideas, one system</h2>
+        <p class="intro">What happens between an order book snapshot arriving and a forecast being trusted.</p>
+      </header>
+      <div class="cols">
+        <div class="about-card glass-surface"><span class="step-num">01</span><h3>1. Forecast</h3><p>A gradient-boosted model reads the order book (who wants to buy or sell, and how much) and estimates whether the price will go down, stay flat or go up in the next second.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">02</span><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">03</span><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain only for the second.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">04</span><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, within seconds, instead of retraining.</p></div>
       </div>
-    </div>
+      <div class="how-extra">
+        <div class="about-card glass-surface"><span class="step-num">05</span><h3>The trust layer</h3><p>A separate layer that works with any forecasting model. It only looks at the model's own matured mistakes. When the model stops working it stands down, and once enough outcomes are in it tries a small correction of the model's outputs. It never invents a fix when the signal is gone.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">06</span><h3>Where to look</h3><p><b>Simulations</b> measure how fast each approach notices a change we injected. <b>Real market</b> replays recorded Bitcoin books. <b>Live</b> runs the whole system on Binance right now. <b>Your data</b> replays a CSV you upload.</p></div>
+      </div>
+      <div class="limits-box glass-surface">
+        <h3 class="limits-title">What this is not</h3>
+        <p>The simulations inject changes at known times so detection delay can be measured; the real-market pages show what happened on Binance. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
+      </div>
+      <section id="install" class="install-wrap">
+        <div class="install-box glass-surface">
+          <h2>Run it yourself</h2>
+          <p>You need Python 3.10 or newer (check with <code>python3 --version</code>). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The first two lines make a private environment, which avoids the usual install errors on a Mac. Next time, run only the second line and then <code>suretick serve</code>.</p>
+          <pre><code>python3 -m venv suretick-env
+source suretick-env/bin/activate
+pip install suretick
+suretick serve</code></pre>
+          <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent). To update, run <code>pip install -U suretick</code>.</p>
+        </div>
+      </section>
+    </section>
 
     <section id="v-sim" class="view" hidden>
-      <p class="intro">Simulated markets with changes injected at known times, so we can measure how fast each approach notices and what it costs.</p>
+      <header class="page-head">
+        <span class="eyebrow">Simulations</span>
+        <h2>Can it spot a change we planted?</h2>
+        <p class="intro">Simulated markets with changes injected at known times, so we can measure how fast each approach notices and what it costs.</p>
+      </header>
       <div class="controls glass-surface">
         <div id="tabs" class="tabs" role="tablist" aria-label="Choose a simulated market"></div>
         <form id="run" class="run" hidden>
@@ -211,13 +350,21 @@
     </section>
 
     <section id="v-real" class="view" hidden>
-      <p class="intro">Bitcoin order books recorded from Binance and replayed through every approach. Nobody injected these changes: this is what the real market did.</p>
+      <header class="page-head">
+        <span class="eyebrow">Real market</span>
+        <h2>What a real market did</h2>
+        <p class="intro">Bitcoin order books recorded from Binance and replayed through every approach. Nobody injected these changes: this is what the real market did.</p>
+      </header>
       <div class="controls glass-surface"><div id="realTabs" class="tabs" role="tablist" aria-label="Choose a recorded window"></div></div>
       <p id="realEmpty" class="intro" hidden>No recorded windows yet. They appear here after each scheduled event.</p>
     </section>
 
     <section id="v-live" class="view" hidden>
-      <p class="intro">The whole system on a real market, right now. It reads Binance's public order book every 100 ms, forecasts the next second, and checks itself one second later. No account or key is used.</p>
+      <header class="page-head">
+        <span class="eyebrow">Live</span>
+        <h2>The whole system, running right now</h2>
+        <p class="intro">The whole system on a real market, right now. It reads Binance's public order book every 100 ms, forecasts the next second, and checks itself one second later. No account or key is used.</p>
+      </header>
       <div id="liveOffline" class="offline glass-surface" hidden>
         <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
         <pre><code>python3 -m venv suretick-env
@@ -249,7 +396,7 @@ suretick live</code></pre>
             <p>Over the last minute: how often the true outcome was inside the answer set (the promise is 90%), and how often the top guess was right.</p></figcaption>
         </figure>
         <figure class="chart glass-surface" id="l-price">
-          <figcaption><h3>The market</h3><p>The mid price, halfway between the best bid and the best ask. Each candle covers a few seconds: the box runs from where the price was at the start to where it was at the end, and the thin line shows the highest and lowest it reached. Green closed higher, orange closed lower. A triangle marks what the model forecast in that candle: pointing up under the candle means “going up”, pointing down over it means “going down”. Filled means it was right, hollow wrong, faded not sure, and no triangle means “flat”. Candles are built from the price ten times a second, so even the shortest ones show their highs and lows. For the first half minute, before there are enough candles, the price is drawn as a line.</p></figcaption>
+          <figcaption><h3>The market</h3><p>The mid price, halfway between the best bid and the best ask. Each candle covers a few seconds: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is the model’s forecast: up under the candle means “going up”, down over it means “going down”. Filled was right, hollow wrong, faded not sure.</p></figcaption>
           <div class="seg-row">
             <div id="priceKind" class="seg" role="group" aria-label="Chart type">
               <button type="button" data-k="candles" aria-pressed="true">Candles</button>
@@ -299,7 +446,11 @@ suretick live</code></pre>
     </section>
 
     <section id="v-data" class="view" hidden>
-      <p class="intro">Analyse your own order book. Upload a CSV and every approach is replayed on it, with the same scoreboard and charts. Nothing leaves your computer.</p>
+      <header class="page-head">
+        <span class="eyebrow">Your data</span>
+        <h2>Try your own order book</h2>
+        <p class="intro">Analyse your own order book. Upload a CSV and every approach is replayed on it, with the same scoreboard and charts. Nothing leaves your computer.</p>
+      </header>
       <div id="dataOffline" class="offline glass-surface" hidden>
         <p>Uploading needs the app running on your computer:</p>
         <pre><code>python3 -m venv suretick-env
@@ -327,6 +478,7 @@ suretick serve</code></pre>
       <section class="story glass-surface">
         <h2 id="title"></h2>
         <p id="story"></p>
+        <p id="lookAt" class="look-at"></p>
       </section>
 
       <section aria-label="Scoreboard" class="scoreboard-wrap glass-surface">
@@ -345,7 +497,7 @@ suretick serve</code></pre>
         </div>
         <figure class="chart glass-surface" id="c-price" hidden>
           <figcaption><h3>What did the model expect, and what did the market do?</h3>
-            <p>The mid price as candles: the box runs from where the price was at the start of the candle to where it ended, and the thin line shows the highest and lowest it reached. Green closed higher, orange closed lower. A triangle marks what the model forecast at the end of each candle for the next ten seconds: pointing up under the candle means “going up”, pointing down over it means “going down”. A filled triangle was right, a hollow one was wrong, and a faded one is a forecast the model was not sure about. No triangle means it forecast “flat”. The dashed line is where the rule of the market changed.</p></figcaption>
+            <p>The mid price as candles: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is what the model forecast at the end of each candle for the next ten seconds: up under the candle means “going up”, down over it means “going down”. Filled was right, hollow wrong, faded not sure, and none means “flat”. The dashed line is where the rule of the market changed.</p></figcaption>
           <div class="seg-row">
             <div id="pxKind" class="seg" role="group" aria-label="Chart type">
               <button type="button" data-k="candles" aria-pressed="true">Candles</button>
@@ -394,32 +546,6 @@ suretick serve</code></pre>
         </details>
       </section>
     </div>
-
-    <section id="about" class="about">
-      <h2>How it works</h2>
-      <div class="cols">
-        <div class="about-card glass-surface"><span class="step-num">01</span><h3>1. Forecast</h3><p>A gradient-boosted model reads the order book (who wants to buy or sell, and how much) and estimates whether the price will go down, stay flat or go up in the next second.</p></div>
-        <div class="about-card glass-surface"><span class="step-num">02</span><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain.</p></div>
-        <div class="about-card glass-surface"><span class="step-num">03</span><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain only for the second.</p></div>
-        <div class="about-card glass-surface"><span class="step-num">04</span><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, within seconds, instead of retraining.</p></div>
-      </div>
-      <div class="limits-box glass-surface">
-        <h3 class="limits-title">What this is not</h3>
-        <p>The simulations inject changes at known times so detection delay can be measured; the real-market pages show what happened on Binance. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
-      </div>
-    </section>
-
-    <section id="install" class="about">
-      <div class="install-box glass-surface">
-        <h2>Run it yourself</h2>
-        <p>You need Python 3.10 or newer (check with <code>python3 --version</code>). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The first two lines make a private environment, which avoids the usual install errors on a Mac. Next time, run only the second line and then <code>suretick serve</code>.</p>
-        <pre><code>python3 -m venv suretick-env
-source suretick-env/bin/activate
-pip install suretick
-suretick serve</code></pre>
-        <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent). To update, run <code>pip install -U suretick</code>.</p>
-      </div>
-    </section>
   </main>
 
   <footer>

@@ -46,7 +46,9 @@ If the install fails on a Mac:
 | `command not found: suretick` | The environment is not active | Run the `source` line again |
 | `Address already in use` (versions before 0.3.3) | Another SureTick is still running on port 8000 | Open `http://127.0.0.1:8000/`, or add `--port 8010`. From 0.3.3 the app moves to the next free port by itself |
 
-| View | What you see |
+The app has six pages, one tab each along the top: **Home** (the landing page, with a link to every other page), **How it works** (the four ideas, the trust layer and the install steps) and the four below. Each page has its own text and charts, and the address bar follows the tab, so the back button works.
+
+| Page | What you see |
 |---|---|
 | **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run shows **the market as candlesticks with the model's forecasts on top** (a triangle per forecast: right, wrong or not sure), a chart of what a trading desk would have done with and without the trust layer, and a contour map of coverage or accuracy over time. |
 | **Real market** | Recorded Bitcoin order books from Binance replayed through every approach, with the same candlestick and forecast chart. |

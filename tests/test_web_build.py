@@ -52,3 +52,16 @@ def test_the_page_does_not_name_its_makers():
     html = (WEB_DIR / "index.html").read_text()
     for text in ("Triple torrent", "Aditya", "Sarvesh", "Rushank", 'id="team"'):
         assert text not in html
+
+
+def test_every_tab_has_a_page_and_every_link_leads_somewhere():
+    html = (WEB_DIR / "index.html").read_text()
+    js = (WEB_DIR / "app.js").read_text()
+    tabs = re.findall(r'<button role="tab" data-v="(\w+)"', html)
+    assert tabs == ["home", "how", "sim", "real", "live", "data"]  # Home comes first
+    for v in tabs:
+        assert f'id="v-{v}"' in html
+    assert re.search(r'VIEWS = \["home", "how", "sim", "real", "live", "data"\]', js)
+    for target in re.findall(r'<a [^>]*href="#(\w+)', html):
+        assert target in tabs, f"a link to #{target} has no page"
+    assert 'href="#home"' in html  # the brand takes you back to the landing page

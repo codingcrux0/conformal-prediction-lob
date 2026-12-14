@@ -255,7 +255,6 @@
       [".hero-pill", 0],
       [".hero h1", 80],
       [".hero .lead", 160],
-      [".hero .start", 240],
       [".hero-glass", 180],
     ];
     heroNodes.forEach(([sel, delay]) => {
@@ -266,11 +265,19 @@
     });
     document.body.classList.add("hero-ready");
 
+    countUpMetrics();
+  }
+
+  // Each number in the final text counts up from zero; the text itself stays the source of truth.
+  // The Home page calls this again every time it is shown.
+  let countRun = 0;
+  function countUpMetrics() {
     if (prefersReduced()) return;
+    const run = ++countRun;
     const metricEls = Array.from(document.querySelectorAll(".hero-metrics .hm-v"));
-    // Each number in the final text counts up from zero; the text itself stays the source of truth.
     const specs = metricEls.map((el) => {
-      const text = el.textContent;
+      el.dataset.final = el.dataset.final || el.textContent;
+      const text = el.dataset.final;
       const nums = text.match(/\d+(?:\.\d+)?/g) || [];
       return { text, nums: nums.map(Number), dec: nums.map((n) => (n.split(".")[1] || "").length) };
     });
@@ -284,6 +291,7 @@
     const t0 = performance.now();
     const dur = 950;
     const step = (now) => {
+      if (run !== countRun) return;  // a newer count has started
       const raw = Math.min(1, (now - t0) / dur);
       const p = 1 - Math.pow(1 - raw, 3);
       metricEls.forEach((el, idx) => {
@@ -293,6 +301,7 @@
     };
     requestAnimationFrame(step);
   }
+  window.SureFX = { countUp: countUpMetrics };
 
   // ------------------------------------------------------------------ 4. Guideline Fan Preloader (plays cleanly on load + replayable)
   function setupPreloader() {
@@ -367,20 +376,45 @@
   }
 
   // ------------------------------------------------------------------ 5. Animated SVG Chart Wipe (without touching app.js!)
+  // A new chart sweeps in from the left once it is on screen. Live charts (which grow in place and are
+  // rebuilt every second) and charts rebuilt by a window resize are left alone.
   function setupChartAnimations() {
-    if (prefersReduced()) return;
+    if (prefersReduced() || typeof IntersectionObserver !== "function") return;
+    const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+    const run = (svg) => {
+      if (svg._played || !svg.isConnected) return;
+      svg._played = true;
+      const sweep = svg.animate(
+        [{ clipPath: "inset(0 100% 0 0)", opacity: 0.4 }, { clipPath: "inset(0 0% 0 0)", opacity: 1 }],
+        { duration: 1100, easing: EASE },
+      );
+      sweep.onfinish = sweep.oncancel = () => { svg.style.clipPath = ""; };
+      svg.querySelectorAll(".candle, .call").forEach((el, i) => {  // candles and forecast triangles rise in turn
+        el.animate(
+          [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }],
+          { duration: 520, delay: Math.min(i * 16, 700), easing: EASE, fill: "backwards" },
+        );
+      });
+    };
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((en) => {
+        if (!en.isIntersecting) return;
+        io.unobserve(en.target);
+        run(en.target);
+      });
+    }, { threshold: 0.2 });
+    const hold = (svg) => {
+      svg.style.clipPath = "inset(0 100% 0 0)";  // hidden until it scrolls into view
+      io.observe(svg);
+      setTimeout(() => { io.unobserve(svg); run(svg); }, 3000);  // a hidden tab never reports visibility
+    };
     const obs = new MutationObserver((mutations) => {
+      if (document.documentElement.dataset.redraw) return;
       for (const m of mutations) {
         for (const node of m.addedNodes) {
-          if (node.nodeType === 1 && node.tagName.toLowerCase() === "svg" && typeof node.animate === "function") {
-            node.animate(
-              [
-                { clipPath: "inset(0 100% 0 0)", opacity: 0.45 },
-                { clipPath: "inset(0 0% 0 0)", opacity: 1 },
-              ],
-              { duration: 780, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
-            );
-          }
+          if (node.nodeType !== 1 || node.tagName.toLowerCase() !== "svg" || typeof node.animate !== "function") continue;
+          if (node.style.animation === "none") continue;  // still: a live chart
+          hold(node);
         }
       }
     });
@@ -438,20 +472,10 @@
     addEventListener("resize", update, { passive: true });
     update();
 
-    // Menu links glide instead of jumping.
-    document.querySelectorAll('.top nav a[href^="#"]').forEach((a) => {
-      a.addEventListener("click", (e) => {
-        const target = document.getElementById(a.getAttribute("href").slice(1));
-        if (!target || prefersReduced()) return;
-        e.preventDefault();
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    });
-
     if (prefersReduced() || typeof IntersectionObserver !== "function") return;
     const SELECTORS = [
-      ".views-dock", ".view .intro", ".controls", ".story", ".scoreboard-wrap", ".chart-toolbar", "figure.chart",
-      ".table-view", ".live-top > .now", ".panels > .panel", "#liveStats", ".about > h2", ".about-card", ".limits-box", ".install-box",
+      ".page-head", ".sec-title", ".xcard", ".fcard", ".home-install", ".controls", ".story", ".scoreboard-wrap", ".chart-toolbar",
+      "figure.chart", ".table-view", ".live-top > .now", ".panels > .panel", "#liveStats", ".about-card", ".limits-box", ".install-box",
     ];
     const settle = (el) => {
       const done = () => el.classList.remove("reveal", "is-in", "reveal-fast");

@@ -499,12 +499,30 @@ function renderTable() {
 
 function setHash(h) { history.replaceState(null, "", "#" + h); }
 
+const VIEWS = ["home", "how", "sim", "real", "live", "data"];
+// What to look at in the shared results block, per page.
+const LOOK_AT = {
+  sim: "Dashed vertical lines mark when the market's rules changed. Watch how quickly each line reacts, and how far it falls first.",
+  real: "Nobody injected these changes. What you see is what Bitcoin's order book did, replayed through every approach.",
+  data: "This is your file, replayed from the point where the model's training and calibration data end.",
+};
+
 async function showView(view, arg) {
   state.view = view;
   document.querySelectorAll("#views button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === view)));
-  for (const v of ["sim", "real", "live", "data"]) $("v-" + v).hidden = v !== view;
+  for (const v of VIEWS) $("v-" + v).hidden = v !== view;
+  const tabs = $("views"), on = tabs.querySelector('button[aria-selected="true"]');
+  if (on && tabs.scrollWidth > tabs.clientWidth) tabs.scrollTo({ left: on.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });  // narrow screens: keep the active tab in sight
   if (view !== "live") stopPolling();
-  if (view === "sim") {
+  if (["sim", "real", "data"].includes(view)) $("v-" + view).append($("results"));  // each page holds its own charts
+  $("lookAt").textContent = LOOK_AT[view] || "";
+  $("lookAt").hidden = !LOOK_AT[view];
+  if (view === "home" || view === "how") {
+    if (view === "home") window.SureFX?.countUp();
+    state.data = null;
+    render();
+    setHash(view);
+  } else if (view === "sim") {
     const name = state.index.some((s) => s.scenario === arg) ? arg : state.scenario || state.index[0].scenario;
     await loadScenario(name);
   } else if (view === "real") {
@@ -560,7 +578,12 @@ function buildTabs() {
   document.querySelectorAll("#priceKind button").forEach((b) => b.addEventListener("click", () => { state.priceKind = b.dataset.k; renderLiveCharts(); }));
   document.querySelectorAll("#priceBucket button").forEach((b) => b.addEventListener("click", () => { state.priceBucket = +b.dataset.s; renderLiveCharts(); }));
   document.querySelectorAll("#mapMetric button").forEach((b) => b.addEventListener("click", () => { state.mapMetric = b.dataset.m; renderTrustMap(); }));
-  document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.v)));
+  document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => {
+    const v = b.dataset.v, arg = v === "sim" ? state.scenario : v === "real" ? state.real : v === "live" ? state.live.symbol : "";
+    const want = v + (arg ? "/" + arg : "");
+    if (location.hash.slice(1) === want) showView(v, arg);  // same address: no hashchange, so call it directly
+    else location.hash = want;
+  }));
 }
 
 // ---------------------------------------------------------------- server features
@@ -827,6 +850,7 @@ function renderLivePanels(s) {
       li.append(dot, html("span", {}, label), html("b", {}, `${num(Z[k])} · ${pct(Z[k] / tot)}`));
       legend.append(li);
     });
+    if (sizes.dataset.shown) svg.style.animation = "none"; else sizes.dataset.shown = "1";  // the entrance plays once
     const wrap = html("div", { class: "donut-wrap" });
     wrap.append(svg, legend);
     sizes.append(wrap);
@@ -1009,29 +1033,42 @@ async function main() {
   state.index = index;
   state.realIndex = realIndex;
   buildTabs();
+  $("copyInstall").addEventListener("click", async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText("pip install suretick && suretick serve"); b.textContent = "Copied"; }
+    catch { b.textContent = "Press Ctrl+C"; getSelection().selectAllChildren($("installCmd")); }
+    setTimeout(() => { b.textContent = "Copy"; }, 1800);
+  });
   state.server = await detectServer();
   if (state.server) {
     showVersion(state.server);
     $("install").hidden = true;  // the judges are looking at the installed app
-    document.querySelector('.top nav a[href="#install"]').hidden = true;
+    $("homeInstall").hidden = true;
     setupRun();
     setupUpload();
     setupLive(state.server);
   } else {
     $("dataOffline").hidden = false;
   }
-  let started = false;
   const route = async () => {
     const [view, arg] = location.hash.slice(1).split("/");
-    if (["sim", "real", "live", "data"].includes(view)) await showView(view, arg);
-    else if (started) return;  // #about, #install: plain page anchors
-    else await showView("sim", view);  // old links: #recurring
+    window.scrollTo(0, 0);
+    if (VIEWS.includes(view)) await showView(view, arg);
+    else if (view === "about" || view === "install") {  // old links to the two page sections
+      await showView("how");
+      if (view === "install") requestAnimationFrame(() => $("install").scrollIntoView());
+    } else if (view && state.index.some((x) => x.scenario === view)) await showView("sim", view);  // old links: #recurring
+    else await showView("home");
   };
   await route();
-  started = true;
   addEventListener("hashchange", route);  // the start buttons, back and forward
   let timer;
-  const redraw = () => { renderCharts(); renderLiveCharts(); };
+  // A resize rebuilds every chart; they should not play their entrance again, so effects.js is told to skip it.
+  const redraw = () => {
+    document.documentElement.dataset.redraw = "1";
+    renderCharts(); renderLiveCharts();
+    setTimeout(() => delete document.documentElement.dataset.redraw, 0);
+  };
   new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(redraw, 120); }).observe(document.querySelector("main"));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { render(); renderLiveCharts(); });
 }

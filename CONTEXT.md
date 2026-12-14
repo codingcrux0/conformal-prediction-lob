@@ -203,6 +203,13 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   0.4.2: the average-answers line became "What the model says over time", a stacked area of the 0/1/2/3-answer
   shares (`mix` on each live point; `drawChart` got `stack: true`). Idea from a pasted TanStack streamgraph
   (React, made-up data, not used); a wiggle baseline was left out because the layers always add to 100%.
+* **Six pages (14 Dec, 0.5.0)**: the page tabs moved into the header (Home, How it works, Simulations, Real
+  market, Live, Your data). Hash routes `#home #how #sim #real #live #data`; old `#about`, `#install` and
+  `#<scenario>` links still work. Home holds only the hero numbers, an Explore card per page, six animated
+  feature cards and the install line. The shared results block is moved into the active page by `showView`.
+  Charts sweep in once when scrolled into view; live charts and resize rebuilds do not replay
+  (`data-redraw` flag, `style.animation = "none"`). A pasted shadcn feature-grid (React, third-party logos)
+  was not used; only its card look was borrowed. `tests/test_web_build.py` checks tabs against pages and links.
 * **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
   "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
   0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains
