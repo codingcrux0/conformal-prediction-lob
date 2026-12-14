@@ -73,3 +73,13 @@ def test_live_charts_are_marked_still_so_effects_never_hides_them():
     assert "dataset.still" in effects
     for name in ("app.js", "candles.js"):
         assert 'dataset.still = "1"' in (WEB_DIR / name).read_text()
+
+
+def test_live_page_updates_in_place_instead_of_replacing_its_charts_and_cards():
+    """Replacing nodes every second flickers: the live svgs are reused, and the tiles are built once."""
+    app = (WEB_DIR / "app.js").read_text()
+    assert "host._svg" in app and "startTail(" in app  # the svg stays; its newest stretch grows
+    assert "host._candleSvg" in (WEB_DIR / "candles.js").read_text()
+    live = app[app.index("function renderLive(s)"):app.index("function renderLivePanels")]
+    assert 'liveTiles").replaceChildren' not in live and "box.replaceChildren" not in live
+    assert "#v-live figure.chart" in (WEB_DIR / "style.css").read_text()  # no blur on cards that change

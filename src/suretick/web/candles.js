@@ -33,9 +33,11 @@
   }
 
   function draw(host, spec) {
-    host.querySelector(":scope > svg")?.remove();  // also the line chart this one replaces
     const { candles, kind = "candles", fmt, xFmt, label, up, down } = spec;
-    if (!candles || candles.length < 2) return null;
+    if (!candles || candles.length < 2) { host.querySelector(":scope > svg")?.remove(); return null; }
+    // A live chart keeps its <svg> and only has its contents swapped: nothing leaves the page, so it never flashes.
+    const reuse = spec.still && host._candleSvg && host._candleSvg.parentNode === host ? host._candleSvg : null;
+    if (!reuse) host.querySelector(":scope > svg")?.remove();  // also the line chart this one replaces
     const W = Math.max(host.clientWidth, 320), H = spec.height || 260;
     const m = { l: 72, r: 14, t: 14, b: 26 };
     const lo0 = Math.min(...candles.map((k) => k.l)), hi0 = Math.max(...candles.map((k) => k.h));
@@ -48,7 +50,10 @@
     const sy = (v) => H - m.b - ((v - lo) / (hi - lo)) * (H - m.t - m.b);
     const ink = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim() || "#667085";
 
-    const root = el("svg", { class: "candles", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label }, host);
+    const root = reuse || el("svg", { class: "candles", role: "img" }, host);
+    if (reuse) root.replaceChildren();
+    root.setAttribute("viewBox", `0 0 ${W} ${H}`); root.setAttribute("aria-label", label);
+    if (spec.still) host._candleSvg = root;
     if (spec.still || document.documentElement.dataset.redraw) { root.style.animation = "none"; root.dataset.still = "1"; }  // a live chart or a rebuild: no fade-in
     const axis = el("g", { class: "axis" }, root);
     for (const v of niceTicks(lo, hi, 4)) {

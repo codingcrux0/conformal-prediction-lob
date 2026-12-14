@@ -220,6 +220,13 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   entrance (`data-redraw`), and the resize observer only redraws when the page *width* changes (the live page
   grew taller every second, which rebuilt every chart twice a second). The feed tries three addresses in turn
   (`FEED_FALLBACKS`) with a clearer "Cannot reach Binance" message.
+* **One continuous update on Live (14 Dec, 0.5.3)**: the live charts no longer swap their `<svg>` each second
+  (`host._svg`, `host._candleSvg` are kept and only their contents are replaced). The newest stretch of each
+  line and area grows from the previous point to the new one over the time since the last update
+  (`startTail` / `tweenTails`, one `requestAnimationFrame` loop), so lines keep moving. Chips, tiles and the
+  statistics list are built once and only change text. Cards on the live page have no backdrop blur (a blur over
+  content that changes every second flickers). Headless Chrome showed no blank frames either before or after,
+  so this was checked by DOM changes (zero node changes per tick) rather than by eye.
 * **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
   "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
   0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains

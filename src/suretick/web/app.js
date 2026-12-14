@@ -67,6 +67,7 @@ function html(tag, attrs = {}, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const pct = (v) => (v == null ? "n/a" : (v * 100).toFixed(1) + "%");
 const signed = (v, d = 1) => (v == null ? "n/a" : Math.abs(v) < 0.5 * 10 ** -d ? "0" : (v > 0 ? "+" : "−") + Math.abs(v).toFixed(d));
 const color = (p) => css(SLOT[p]);
@@ -87,18 +88,58 @@ function minuteLabel(t) {
   return t >= 1 || t === 0 ? `${+t.toFixed(1)} min` : `${Math.round(t * 60)} s`;
 }
 
+// Live charts take a new point about once a second. Instead of jumping, the newest stretch grows from the
+// previous point to the new one over the time since the last update, so the line keeps moving all the time.
+const tweening = new Set();
+let tweenFrame = 0;
+function paintTails(host, now) {
+  const a = host._tail, f = a.dur ? Math.min(1, (now - a.t0) / a.dur) : 1;
+  for (const g of a.segs) {
+    const xi = g.xa + (g.xb - g.xa) * f;
+    if (g.kind === "line") {
+      g.el.setAttribute("d", `M${g.xa.toFixed(1)},${g.ya.toFixed(1)}L${xi.toFixed(1)},${(g.ya + (g.yb - g.ya) * f).toFixed(1)}`);
+    } else {
+      const top = g.ta + (g.tb - g.ta) * f, low = g.la + (g.lb - g.la) * f;
+      g.el.setAttribute("d", `M${g.xa.toFixed(1)},${g.ta.toFixed(1)}L${xi.toFixed(1)},${top.toFixed(1)}L${xi.toFixed(1)},${low.toFixed(1)}L${g.xa.toFixed(1)},${g.la.toFixed(1)}Z`);
+    }
+  }
+  return f >= 1;
+}
+function tweenTails(now) {
+  for (const host of tweening) if (paintTails(host, now) || !host.isConnected) tweening.delete(host);
+  tweenFrame = tweening.size ? requestAnimationFrame(tweenTails) : 0;
+}
+function startTail(host, segs) {
+  const now = performance.now(), gap = host._drawn ? now - host._drawn : 1000;
+  host._drawn = now;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  host._tail = { t0: now, dur: calm ? 0 : Math.min(1500, Math.max(400, gap)), segs };
+  paintTails(host, now);
+  if (calm || !segs.length) { tweening.delete(host); return; }
+  tweening.add(host);
+  if (!tweenFrame) tweenFrame = requestAnimationFrame(tweenTails);
+}
+
 // One chart: shared crosshair across `group`, a tooltip, optional markers.
 function drawChart(host, spec, group) {
-  host.querySelector(":scope > svg")?.remove();
   const { x, series, domain, fmt, ref, shifts = [], events, label, bands = [], extraTip } = spec;
-  if (x.length < 2) return null;
+  if (x.length < 2) { host.querySelector(":scope > svg")?.remove(); return null; }
+  // A live chart keeps its <svg> element and only has its contents swapped, so nothing is removed from the page
+  // (no layout shift, no new compositing layer) and the picture never flashes between two updates.
+  let reuse = spec.still && host._svg && host._svg.parentNode === host ? host._svg : null;
+  if (!reuse) host.querySelector(":scope > svg")?.remove();
   const W = Math.max(host.clientWidth, 320), H = spec.height || 230;
   const m = { l: spec.left || 48, r: 14, t: 22, b: 26 };
   const [y0, y1] = domain;
   const [x0, x1] = spec.xDomain || [x[0], x[x.length - 1]];  // live charts fix the window so old points stay put
   const sx = (v) => m.l + ((v - x0) / (x1 - x0)) * (W - m.l - m.r);
   const sy = (v) => H - m.b - ((v - y0) / (y1 - y0)) * (H - m.t - m.b);
-  const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label }, host);
+  const root = reuse || svg("svg", { role: "img" }, host);
+  if (reuse) root.replaceChildren();
+  root.setAttribute("viewBox", `0 0 ${W} ${H}`); root.setAttribute("aria-label", label);
+  if (spec.still) host._svg = root;
+  const segs = [];  // the newest stretch of a live line or area, drawn growing frame by frame (see tweenTails)
+  const tail = !!spec.still && x.length > 2, last = x.length - 1;
   if (spec.still || document.documentElement.dataset.redraw) { root.style.animation = "none"; root.dataset.still = "1"; }  // a live chart or a rebuild: no fade-in
 
   const axis = svg("g", { class: "axis" }, root);
@@ -124,23 +165,34 @@ function drawChart(host, spec, group) {
   }
   if (spec.stack) {  // filled areas piled on a zero baseline: the layers add up to the whole
     const rows = x.map((_, i) => i).filter((i) => series.every((s) => s.values[i] != null));
+    const grow = tail && rows.includes(last) && rows.includes(last - 1);
+    const drawn = grow ? rows.filter((i) => i !== last) : rows;
     let lower = x.map(() => 0);
     for (const s of series) {
       const upper = lower.map((l, i) => l + (s.values[i] ?? 0));
-      if (rows.length > 1) {
-        const top = rows.map((i, n) => `${n ? "L" : "M"}${sx(x[i]).toFixed(1)},${sy(upper[i]).toFixed(1)}`).join("");
-        const base = [...rows].reverse().map((i) => `L${sx(x[i]).toFixed(1)},${sy(lower[i]).toFixed(1)}`).join("");
-        svg("path", { d: `${top}${base}Z`, fill: s.color, "fill-opacity": 0.85, stroke: css("--bg"), "stroke-width": 1, "stroke-linejoin": "round" }, root);
+      const look = { fill: s.color, "fill-opacity": 0.85, stroke: css("--bg"), "stroke-width": 1, "stroke-linejoin": "round" };
+      if (drawn.length > 1) {
+        const top = drawn.map((i, n) => `${n ? "L" : "M"}${sx(x[i]).toFixed(1)},${sy(upper[i]).toFixed(1)}`).join("");
+        const base = [...drawn].reverse().map((i) => `L${sx(x[i]).toFixed(1)},${sy(lower[i]).toFixed(1)}`).join("");
+        svg("path", { d: `${top}${base}Z`, ...look }, root);
+      }
+      if (grow) {
+        const el = svg("path", { d: "", ...look }, root);
+        segs.push({ kind: "area", el, xa: sx(x[last - 1]), xb: sx(x[last]), ta: sy(upper[last - 1]), tb: sy(upper[last]), la: sy(lower[last - 1]), lb: sy(lower[last]) });
       }
       lower = upper;
     }
   } else for (const s of [...series].reverse()) {  // first series (ours) is drawn last, so it stays on top
-    const d = s.values.map((v, i) => (v == null ? "" : `${i && s.values[i - 1] != null ? "L" : "M"}${sx(x[i]).toFixed(1)},${sy(v).toFixed(1)}`)).join("");
-    svg("path", {
-      d, fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "",
-      "stroke-linejoin": "round", "stroke-linecap": "round",
-    }, root);
+    const upto = tail ? last : x.length;
+    const d = s.values.slice(0, upto).map((v, i) => (v == null ? "" : `${i && s.values[i - 1] != null ? "L" : "M"}${sx(x[i]).toFixed(1)},${sy(v).toFixed(1)}`)).join("");
+    const look = { fill: "none", stroke: s.color, "stroke-width": s.width || 2, "stroke-dasharray": s.dash || "", "stroke-linejoin": "round", "stroke-linecap": "round" };
+    svg("path", { d, ...look }, root);
+    if (tail && s.values[last - 1] != null && s.values[last] != null) {
+      const el = svg("path", { d: "", ...look }, root);
+      segs.push({ kind: "line", el, xa: sx(x[last - 1]), ya: sy(s.values[last - 1]), xb: sx(x[last]), yb: sy(s.values[last]) });
+    }
   }
+  if (tail) startTail(host, segs);
   if (events) drawEvents(root, events, sx, H - m.b - 10, color(state.focus));
 
   const cross = svg("line", { y1: m.t - 4, y2: H - m.b, class: "cross", visibility: "hidden" }, root);
@@ -721,31 +773,37 @@ function renderLive(s) {
     L.count = s.series_count;
   }
   L.last = s;
-  $("liveMsg").textContent = s.message || "";
+  setText($("liveMsg"), s.message || "");
   const sp = s.spread_ticks;
-  $("liveMarket").textContent = `${SYMBOL_NAMES[s.symbol] || s.symbol} · spread ${sp == null ? "n/a" : sp + (sp === 1 ? " tick" : " ticks")}`;
-  $("livePrice").textContent = s.mid != null ? s.mid.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "Waiting for data";
+  setText($("liveMarket"), `${SYMBOL_NAMES[s.symbol] || s.symbol} · spread ${sp == null ? "n/a" : sp + (sp === 1 ? " tick" : " ticks")}`);
+  setText($("livePrice"), s.mid != null ? s.mid.toLocaleString(undefined, { maximumFractionDigits: 6 }) : "Waiting for data");
 
+  // The chips, tiles and numbers below are built once and then only have their text changed, so a new second
+  // never replaces them (replacing glass cards every second is what made the page flicker).
   const chips = $("liveChips");
-  chips.replaceChildren();
   const f = s.forecast;
+  if (chips.children.length !== 3) {
+    chips.replaceChildren();
+    for (let k = 0; k < 3; k++) { const chip = html("span", { class: "chip" }); chip.append(html("b"), html("small")); chips.append(chip); }
+  }
   ["down", "flat", "up"].forEach((name, k) => {
-    const chip = html("span", { class: "chip" + (f && f.set.includes(name) ? " in" : "") });
-    chip.append(html("b", {}, { down: "Down", flat: "Flat", up: "Up" }[name]), html("small", {}, f ? Math.round(f.probs[k] * 100) + "%" : "–"));
-    chips.append(chip);
+    const chip = chips.children[k];
+    chip.classList.toggle("in", !!(f && f.set.includes(name)));
+    setText(chip.firstElementChild, { down: "Down", flat: "Flat", up: "Up" }[name]);
+    setText(chip.lastElementChild, f ? Math.round(f.probs[k] * 100) + "%" : "–");
   });
   const prog = $("liveProgress");
   prog.hidden = !s.learning;
   if (s.learning) {
     prog.firstElementChild.style.width = Math.round((s.progress || 0) * 100) + "%";
-    $("liveVerdict").textContent = `Learning this market before forecasting: ${Math.round((s.progress || 0) * 100)}%`;
+    setText($("liveVerdict"), `Learning this market before forecasting: ${Math.round((s.progress || 0) * 100)}%`);
   } else if (f) {
     const call = (g) => (g === "flat" ? "stay flat" : `go ${g}`);
-    $("liveVerdict").textContent = f.abstain
+    setText($("liveVerdict"), f.abstain
       ? `Not sure: the top guess (${f.guess}) is not confident enough to act on. Answer set {${f.set.join(", ")}}.`
-      : `Confident: the price will ${call(f.guess)}. Answer set {${f.set.join(", ")}}.`;
+      : `Confident: the price will ${call(f.guess)}. Answer set {${f.set.join(", ")}}.`);
   } else {
-    $("liveVerdict").textContent = "Reading the first seconds of the order book.";
+    setText($("liveVerdict"), "Reading the first seconds of the order book.");
   }
 
   const tiles = [
@@ -756,18 +814,24 @@ function renderLive(s) {
     ["Model in use", s.model || "None yet", `${(s.models || []).length} stored${s.training ? " · training a new one" : ""}`],
   ];
   const box = $("liveTiles");
-  box.replaceChildren();
-  for (const [k, v, sub] of tiles) {
+  while (box.children.length < tiles.length) {
     const tile = html("div", { class: "tile" });
-    tile.append(html("span", { class: "k" }, k), html("b", { class: v.length > 12 ? "text" : "" }, v), html("small", {}, sub));
+    tile.append(html("span", { class: "k" }), html("b"), html("small"));
     box.append(tile);
   }
+  tiles.forEach(([k, v, sub], i) => {
+    const [kk, bb, ss] = box.children[i].children;
+    setText(kk, k); setText(bb, v); setText(ss, sub);
+    bb.className = v.length > 12 ? "text" : "";
+  });
 
   const log = $("liveLog");
-  log.replaceChildren();
   const events = (s.events || []).filter((e) => e.type !== "refit_start" || s.training).slice(-12).reverse();
-  if (!events.length) log.append(html("li", { class: "muted" }, "Nothing yet. Alarms, retraining and model switches appear here."));
-  for (const e of events) log.append(html("li", {}, `${e.utc} UTC  ${e.text}`));
+  const lines = events.length ? events.map((e) => `${e.utc} UTC  ${e.text}`) : ["Nothing yet. Alarms, retraining and model switches appear here."];
+  if (log.dataset.key !== lines.join("\n")) {  // only when something happened
+    log.dataset.key = lines.join("\n");
+    log.replaceChildren(...lines.map((t) => html("li", events.length ? {} : { class: "muted" }, t)));
+  }
   renderLivePanels(s);
   renderLiveCharts();
 }
@@ -889,10 +953,10 @@ function renderLivePanels(s) {
     ["Models stored", num((s.models || []).length)],
   ];
   const dl = $("liveStats");
-  dl.replaceChildren();
-  for (const [name, val] of rows) {
-    const d = html("div"); d.append(html("dt", {}, name), html("dd", {}, val)); dl.append(d);
+  if (dl.children.length !== rows.length) {
+    dl.replaceChildren(...rows.map(() => { const d = html("div"); d.append(html("dt"), html("dd")); return d; }));
   }
+  rows.forEach(([name, val], i) => { const [dt, dd] = dl.children[i].children; setText(dt, name); setText(dd, val); });
 }
 
 // One candle per `bucket` seconds from the once-a-second points (each with its own second's open, high, low): open = first, close = last,

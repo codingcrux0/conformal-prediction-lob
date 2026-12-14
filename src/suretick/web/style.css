@@ -1215,3 +1215,11 @@ body.hero-ready .hero-stagger {
 /* The donut's entrance */
 .donut { animation: donutIn 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes donutIn { from { opacity: 0; transform: rotate(-70deg) scale(0.86); } to { opacity: 1; transform: none; } }
+
+/* The live page updates every second: its cards are plain (no backdrop blur), because a blur over content
+   that changes each second is re-drawn every time and shows as flicker. */
+#v-live .glass-surface, #v-live .tile, #v-live .panel, #v-live figure.chart {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: var(--glass-fill-strong);
+}
