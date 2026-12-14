@@ -210,6 +210,8 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   Charts sweep in once when scrolled into view; live charts and resize rebuilds do not replay
   (`data-redraw` flag, `style.animation = "none"`). A pasted shadcn feature-grid (React, third-party logos)
   was not used; only its card look was borrowed. `tests/test_web_build.py` checks tabs against pages and links.
+* **Install line is `pip install -U suretick` (14 Dec, 0.5.1)**: plain `pip install` keeps an already installed
+  older copy, so people who "ran the commands" still got the old app. Every instruction now uses `-U`.
 * **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
   "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
   0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains

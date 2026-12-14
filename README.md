@@ -28,7 +28,7 @@ every system and avoids the usual install errors:
 ```bash
 python3 -m venv suretick-env
 source suretick-env/bin/activate        # Windows: suretick-env\Scripts\activate
-pip install suretick
+pip install -U suretick
 suretick serve                          # or: suretick live
 ```
 

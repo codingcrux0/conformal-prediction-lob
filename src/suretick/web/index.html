@@ -294,7 +294,7 @@
           <b>Run it on your own computer</b>
           <span>Live mode and your own data need the app running locally.</span>
         </div>
-        <code id="installCmd">pip install suretick &amp;&amp; suretick serve</code>
+        <code id="installCmd">pip install -U suretick &amp;&amp; suretick serve</code>
         <button type="button" id="copyInstall" class="copy-btn">Copy</button>
       </div>
     </section>
@@ -322,10 +322,10 @@
       <section id="install" class="install-wrap">
         <div class="install-box glass-surface">
           <h2>Run it yourself</h2>
-          <p>You need Python 3.10 or newer (check with <code>python3 --version</code>). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The first two lines make a private environment, which avoids the usual install errors on a Mac. Next time, run only the second line and then <code>suretick serve</code>.</p>
+          <p>You need Python 3.10 or newer (check with <code>python3 --version</code>). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The first two lines make a private environment, which avoids the usual install errors on a Mac. Next time, run only the second line and then <code>suretick serve</code>. The <code>-U</code> in the install line matters: without it, pip keeps an older copy that is already installed, and you would run an old version of the app.</p>
           <pre><code>python3 -m venv suretick-env
 source suretick-env/bin/activate
-pip install suretick
+pip install -U suretick
 suretick serve</code></pre>
           <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent). To update, run <code>pip install -U suretick</code>.</p>
         </div>
@@ -369,7 +369,7 @@ suretick serve</code></pre>
         <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
         <pre><code>python3 -m venv suretick-env
 source suretick-env/bin/activate
-pip install suretick
+pip install -U suretick
 suretick live</code></pre>
       </div>
       <form id="liveForm" class="run glass-surface controls-inline" hidden>
@@ -455,7 +455,7 @@ suretick live</code></pre>
         <p>Uploading needs the app running on your computer:</p>
         <pre><code>python3 -m venv suretick-env
 source suretick-env/bin/activate
-pip install suretick
+pip install -U suretick
 suretick serve</code></pre>
         <p>Or in a terminal: <code>suretick analyze your-book.csv</code>.</p>
       </div>

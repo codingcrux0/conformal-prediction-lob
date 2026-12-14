@@ -1035,7 +1035,7 @@ async function main() {
   buildTabs();
   $("copyInstall").addEventListener("click", async (e) => {
     const b = e.currentTarget;
-    try { await navigator.clipboard.writeText("pip install suretick && suretick serve"); b.textContent = "Copied"; }
+    try { await navigator.clipboard.writeText("pip install -U suretick && suretick serve"); b.textContent = "Copied"; }
     catch { b.textContent = "Press Ctrl+C"; getSelection().selectAllChildren($("installCmd")); }
     setTimeout(() => { b.textContent = "Copy"; }, 1800);
   });
