@@ -37,7 +37,7 @@ jobs:
         run: |
           suretick serve --no-browser --port 8765 &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/status && break; sleep 1; done
-          curl -sf http://127.0.0.1:8765/ | grep -q "suretick"
+          curl -sf -o page.html http://127.0.0.1:8765/ && grep -q "suretick" page.html
           curl -sf http://127.0.0.1:8765/data/real_index.json > /dev/null
 
   docker:
@@ -49,5 +49,5 @@ jobs:
         run: |
           docker run -d --name app -p 127.0.0.1:8000:8000 suretick
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/status && break; sleep 1; done
-          curl -sf http://127.0.0.1:8000/ | grep -q "suretick"
+          curl -sf -o page.html http://127.0.0.1:8000/ && grep -q "suretick" page.html
           docker logs app
