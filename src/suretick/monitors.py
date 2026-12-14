@@ -288,7 +288,12 @@ def calibrate_arl0(
     offset = np.repeat(rng.normal(0.0, mean_sd, groups) if mean_sd > 0 else np.zeros(1), n_sims // groups)
     max_len = int(3 * target_arl)
     first = np.full((n_sims, G), float(max_len))
-    alive = np.ones((n_sims, G), dtype=bool)
+    # A run crosses grid value g the first time its statistic exceeds it, so the first-crossing
+    # times of every g follow from the running maximum alone: whenever the maximum rises from
+    # m_old to m_new, the grid values in [m_old, m_new) are crossed at that step. (Checking every
+    # grid value at every step gives the same answer, G times slower.)
+    run_max = np.full(n_sims, -np.inf)
+    top = grid[-1]
     idx = rng.integers(0, n, n_sims)
     state = init_state
     chunk = 4096
@@ -298,11 +303,12 @@ def calibrate_arl0(
         for i in range(min(chunk, max_len - t0)):
             idx = np.where(jumps[i], fresh[i], (idx + 1) % n)
             state, stat = step(state, ref_values[idx] + offset)
-            cross = alive & (stat[:, None] > grid[None, :])
-            if cross.any():
-                first[cross] = t0 + i + 1
-                alive &= ~cross
-        if not alive[:, -1].any():
+            for r in np.flatnonzero(stat > run_max):
+                lo = np.searchsorted(grid, run_max[r], side="left")
+                hi = np.searchsorted(grid, stat[r], side="left")
+                first[r, lo:hi] = t0 + i + 1
+            run_max = np.maximum(run_max, stat)
+        if (run_max > top).all():
             break
     arl = 1.0 / (1.0 / first.reshape(groups, -1, G).mean(axis=1)).mean(axis=0)
     ok = np.nonzero(arl >= target_arl)[0]

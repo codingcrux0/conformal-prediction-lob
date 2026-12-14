@@ -1,4 +1,5 @@
 """Draws the 1200x630 link-preview image shown when the site is shared (src/suretick/web/social.png)."""
+
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont

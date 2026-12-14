@@ -45,6 +45,13 @@ def quote_value(res: StreamResult, idx: np.ndarray, move: np.ndarray, half_sprea
     return float(v_sets.mean()), float(v_all.mean())
 
 
+def side_value_steps(side: np.ndarray, move: np.ndarray, half_spread: np.ndarray) -> np.ndarray:
+    """Quote-pull value per step for explicit actions: ``side`` +1 pulls the ask (expects up),
+    -1 pulls the bid (expects down), 0 does nothing. Same economics as ``quote_value_steps``;
+    the trust layer's decisions are scored with it."""
+    return np.where(side == 1, move - half_spread, 0.0) + np.where(side == -1, -move - half_spread, 0.0)
+
+
 def commit_value_steps(res: StreamResult, commit: np.ndarray, idx, move, half_spread) -> np.ndarray:
     """Quote-pull value per step when acting on the commit layer's decisions."""
     pred, act = res.pred[idx], commit[idx]

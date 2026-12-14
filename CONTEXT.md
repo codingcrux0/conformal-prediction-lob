@@ -75,7 +75,7 @@ needs a working build that demonstrates the Minimum Viable scope and any stretch
 Judging weights: technical soundness 25%, problem understanding 20%, novelty 20%, evaluation
 rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
 
-## Current state (5 Dec 2026)
+## Current state (14 Dec 2026, version 0.4.0; the lines below are from 5 Dec and kept for the history)
 
 * Done: pipeline, 7 policies incl. **regime memory**, synthetic benchmark (5 scenarios x 20
   seeds), market-maker **value** metric, false-alarm check, latency benchmark, Binance
@@ -173,3 +173,32 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   engine keeps only 5 book levels per side. **"How it works" stays as four plain cards.** A 3D warp
   carousel was tried in 0.3.4 and the owner rejected it ("the content looks insanely bad"), so it
   was removed in 0.3.5; do not bring it back.
+* **Trust layer (14 Dec, 0.4.0)**: `trust.py` + `forecasts.py` + `suretick trust | sample-forecasts` +
+  `docs/TRUST.md`. Model-agnostic act / hold / stand-down on any (down, flat, up) forecaster; CUSUM with
+  ARL0 calibrated on block bootstrap, a three-input multinomial remap adopted by champion/challenger,
+  labels only through `observe` (a test scrambles later labels). `scripts/run_trust.py` is the
+  benchmark: 6 scenarios x 20 seeds (settings tuned on seeds 100-103, reported on 0-19) plus the real
+  windows (`results/trust`, `results/trust_real`). `signal_lost` is a deliberate negative control:
+  the layer must not invent a fix, and it does not. Honest result: strong against a frozen model after a
+  sign-flip concept shift (+0.22 vs +0.13 stand-down only), near zero on our adaptive systems, equal to
+  the commit rule on five real shock windows, and acting on every forecast earns more on real BTC under
+  the toy score. Not yet wired into Live mode. Leads table was skipped (not needed).
+* **Candles and forecast charts (14 Dec)**: the owner asked "where are the candle graphs and the market
+  prediction graphs" (only accuracy charts existed). Added: `web/candles.js` (thin candlesticks, line
+  toggle, forecast triangles up under / down over the candle, filled = right, hollow = wrong, faded =
+  not sure), `payload["price"]` (5 s buckets) and per-policy `call/hit/sure` in `demo.py`, a "The market"
+  chart on Simulations, Real market and Your data, and on Live. Two giant 1-minute boxes were the owner's
+  complaint: candles now keep at least 48 columns and a 14 px body cap. Simulation JSON and the real
+  window were regenerated for the new fields. Live charts now keep a fixed 10-minute window (candles: 60
+  columns) so new data joins on the right instead of the chart being redrawn; no fade-in on updates,
+  and the crosshair and tip survive each refresh.
+* **Bugs found on the way**: (1) the redraw removed the first `svg` of a chart host, which was a legend
+  swatch, so the page grew without limit; now `:scope > svg`. (2) pandas 3 stores datetimes in
+  microseconds, so comparing `astype("int64")` with `Timestamp.value` (ns) emptied `real_index.json`;
+  use `searchsorted(Timestamp)`.
+* **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
+  "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
+  0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains
+  and 2.0 switches; all other columns and the calm false-alarm numbers are unchanged. The README and the
+  hero (89%, 0.057 ms) now match. Real windows: five shock windows and one calm window have clean data
+  (the recorder had gaps; the three scheduled releases were skipped by the rule).

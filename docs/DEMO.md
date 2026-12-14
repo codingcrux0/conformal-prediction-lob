@@ -13,8 +13,9 @@ Three minutes, one laptop, the app. Rehearse it out loud at least three times.
 
 ## What the Live page shows (for the question round)
 
-Scroll down the Live tab: the forecast card and tiles, then eight charts (coverage and
-accuracy, mid price, market-maker value, "not sure" share, answer-set size, how close the
+Scroll down the Live tab: the forecast card and tiles, then eight charts that grow to the
+right in real time and scroll after ten minutes (coverage and accuracy, the mid price as
+candlesticks with a triangle for each forecast, market-maker value, "not sure" share, answer-set size, how close the
 two alarms are to firing, spread, book imbalance). Under the hood: the order book as it is
 now, a confusion matrix (what happened vs the top guess), answer-set sizes, 24 session
 statistics (including alarms, retrains, stored models, calibration size and processing
@@ -48,6 +49,12 @@ memory: we keep past models, so when a regime returns we switch back in seconds 
 of retraining for minutes. Watch the blue line jump back at minutes 20 and 28, when the
 market recovers and when the harmful regime returns, while the others lag. Third, every threshold is learned from the data's own autocorrelation; the textbook
 test fires on 97% of checks in a calm market."
+
+**Optional, in place of the last 15 s of "What is new".** On Simulations, scroll to "What would a trading
+desk have done?". "Firms keep their own models, so we built a trust layer that wraps any
+forecaster. Here the model was frozen and the market changed its rules: acting blindly loses,
+the layer stands down within about 40 seconds and then repairs itself." Do not say it earns
+more on real Bitcoin: it matched the commit rule there.
 
 **2:45 Close (15 s).** "It is open source, installs with one command, runs live, and you
 can upload your own order book. Thank you."
@@ -85,6 +92,16 @@ challenger).
 market maker should pull its sell quote; the score adds up the move avoided minus the
 spread given up, in ticks. It is a measuring stick, not a profit claim: it assumes fills
 do not depend on our forecast.
+
+**Couldn't a firm just build this?** Parts of it, and the layer wraps the firm's own model, so
+nothing is replaced. The hard parts are the alarm level with a known false-alarm rate on
+autocorrelated data, a correction adopted only after it beats the raw model on unseen rows,
+and no leakage (tests prove it).
+
+**Does the trust layer make money?** In simulation, on a model that is never updated, yes
+(+0.22 ticks per step against −0.98 for acting blindly). On recorded Bitcoin it matched the
+commit rule (five shock windows, wide intervals), and acting on every forecast earned more under
+our toy score. It is a risk control, not a profit claim.
 
 **What are the weaknesses?** Regime memory only helps when regimes return. After a one-time
 shift, retraining on Page-Hinkley alarms matches our accuracy; we win on calibration.

@@ -164,7 +164,10 @@ these up in *ticks* and call it **quote-pull value**. A stale model gets negativ
 forecast, so it is a measuring stick, not a profit claim.
 
 ### 3.9 The app (`server.py`, `demo.py`, `web/`)
-The page has four views: **Simulations**, **Real market**, **Live** and **Your data**.
+The page has four views: **Simulations**, **Real market**, **Live** and **Your data**. Each
+shows the market as candlesticks (a box from the first to the last price of a few seconds, a
+thin line for the high and low) with a triangle for what the model forecast and whether it was
+right; the Live charts grow to the right as new data arrives.
 
 `suretick serve` starts a tiny web server (Python standard library only) on your computer and
 opens the page in `web/`. The page draws everything itself, with no external libraries or
@@ -197,6 +200,26 @@ time:
   snapshot), or run `suretick analyze book.csv`. The first 30% trains, the next 10%
   calibrates, the rest is replayed. Bad files are refused at once with a plain reason
   (missing columns, crossed books, too few rows). `suretick sample-data` writes an example.
+
+### 3.12 The trust layer (`trust.py`, `forecasts.py`; the full story is in [`TRUST.md`](TRUST.md))
+Everything above is *our* forecaster. A trading firm has its own, and it also asks: "when the
+market changes, should my desk keep using the forecast?" `TrustLayer` answers that for **any**
+model that outputs probabilities for (down, flat, up). At each step it says:
+* **act**: the model is trusted and this forecast is strong enough, so pull the quote on that side;
+* **hold**: the model is trusted, but this forecast is too weak to act on;
+* **stand down**: the model has stopped working, so do not use it.
+
+It watches the model's own errors with the CUSUM of section 3.5 (its alarm level is set so a
+false stand-down is rare). While standing down it keeps scoring the model and fits a tiny
+correction (three inputs, so a few hundred labels are enough where a retrain needs thousands);
+the correction is adopted only if it beats the raw model on rows it has not seen, and the
+layer returns to the model once the market goes back to what the model knows. It cannot fix a
+model that has lost the signal altogether: then it stays in stand-down, and that is the right
+answer. Try it: `suretick sample-forecasts f.csv`, then `suretick trust f.csv`.
+
+On the Simulations and Real market pages, the chart "What would a trading desk have done?" shows
+three running totals (act on everything, commit rule, trust layer) with the stand-down and
+remapped stretches shaded.
 
 ## 4. How we know it works
 
@@ -242,6 +265,14 @@ python scripts/build_live_models.py                      # retrain the shipped l
 * **Could the results leak the future?** Labels pass through the maturity gate, splits are
   purged with an embargo, refits only use matured labels (asserted in code), and tests
   check all three.
+* **Couldn't a firm just build this itself?** Parts of it, yes, and that is the point: the trust
+  layer wraps the firm's own model. What it adds is the hard part to get right: an alarm level
+  with a known false-alarm rate on autocorrelated data, an adapter that is adopted only after it
+  beats the raw model on unseen rows, and no leakage of labels (tests prove it).
+* **Does the trust layer make money?** On a model that is never updated, after a rules change:
+  yes in simulation (+0.22 against −0.98 for acting blindly and +0.12 for the commit rule alone).
+  On recorded Bitcoin it matched the commit rule and earned less than trading every forecast under
+  our toy score; so we call it a risk control.
 * **Does it work on a real market, live?** Yes: open the Live tab. It forecasts Bitcoin
   every 100 ms from a model trained on recorded data, checks every forecast one second
   later and adapts (recalibrates, retrains, switches models) as the market moves.

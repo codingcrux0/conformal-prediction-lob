@@ -37,7 +37,7 @@ def test_app_pages_and_status(server):
     info = json.loads(body)
     assert status == 200 and info["live"] is True
     assert info["version"] == __version__ and info["update"] is None  # no update check in the test server
-    scripts = ("/effects.js", "/contour.js")
+    scripts = ("/effects.js", "/contour.js", "/candles.js")
     for asset in (*scripts, "/fonts/inter-latin.woff2", "/fonts/jetbrains-mono-latin.woff2"):
         assert request(server, "GET", asset)[0] == 200
     assert json.loads(request(server, "GET", "/api/job")[1])["state"] == "idle"
@@ -67,6 +67,27 @@ def test_shipped_demo_data_is_complete_and_consistent():
         for p in d["policies"].values():
             assert len(p["accuracy"]) == len(p["coverage"]) == len(p["value"]) == n
             assert "all.coverage" in p["summary"] and "all.value" in p["summary"]
+        check_trust(d["trust"], n)
+        check_price(d, n)
+
+
+def check_trust(t: dict, n: int) -> None:
+    """The trust-layer series the page draws: three cumulative lines and a state per point."""
+    assert set(t["ways"]) == {"every", "commit", "trust"} == set(t["total"])
+    assert all(len(v) == n for v in t["ways"].values()) and len(t["state"]) == n
+    assert set(t["state"]) <= {0, 1, 2}
+    assert all(e["type"] in ("stand_down", "adapted", "recovered") for e in t["events"])
+
+
+def check_price(d: dict, n: int) -> None:
+    """The price candles and per-policy forecasts the page draws on the market chart."""
+    px = d["price"]
+    assert set(px) == set("ohlc") and all(len(v) == n for v in px.values())
+    for o, h, lo, c in zip(*(px[k] for k in "ohlc")):
+        assert lo <= min(o, c) and max(o, c) <= h  # a candle's wicks contain its body
+    for p in d["policies"].values():
+        assert len(p["call"]) == len(p["hit"]) == len(p["sure"]) == n
+        assert set(p["call"]) <= {-1, 0, 1} and set(p["hit"]) <= {0, 1} and set(p["sure"]) <= {0, 1}
 
 
 def test_build_payload_schema():
@@ -76,6 +97,8 @@ def test_build_payload_schema():
     assert d["scenario"] == "null" and d["shifts"] == [] and n > 100
     assert len(s["accuracy"]) == len(s["coverage"]) == len(s["value"]) == n
     assert 0.8 < s["summary"]["all.coverage"] < 0.97
+    check_trust(d["trust"], n)
+    check_price(d, n)
     json.dumps(d, allow_nan=False)  # strict JSON: a NaN would break the browser
 
 
@@ -86,6 +109,8 @@ def test_shipped_real_market_data_is_consistent():
         assert d["scenario"] == "real" and len(d["x"]) > 100
         assert set(d["policies"]) == {"regime_bank", "shift_aware", "ks_retrain", "static"}
         assert (w["kind"] == "event") == bool(d["shifts"])
+        check_trust(d["trust"], len(d["x"]))
+        check_price(d, len(d["x"]))
 
 
 def test_sample_csv_download(server):

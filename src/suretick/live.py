@@ -232,6 +232,7 @@ class LiveEngine:
         # running scores over every matured forecast, and over the last minute
         self.n = self.n_cov = self.n_correct = self.n_abst = self.n_commit = self.n_commit_ok = 0
         self.value = 0.0
+        self.last_call: dict | None = None  # the forecast whose outcome arrived most recently
         self.recent: deque[tuple[bool, bool, bool]] = deque(maxlen=round(60 / STEP_SECONDS))
         self.series: deque[dict] = deque(maxlen=3600)
         self.series_count = 0
@@ -358,6 +359,12 @@ class LiveEngine:
                 self._event(self.t, "alarm_perf", "Error monitor alarm: the model got worse")
             self._trigger(self.t, "cusum", "refit")
         guess, mv, hs = int(p.argmax()), self.move[j], self.half_spread[j]
+        self.last_call = {
+            "fs": round(tp * STEP_SECONDS, 1),
+            "fcall": guess - 1,
+            "fhit": int(correct),
+            "fsure": int(s.sum() == 1),
+        }
         self.value += 0.0 if abst else (mv - hs) if guess == 2 else (-mv - hs) if guess == 0 else 0.0
         self.n += 1
         self.n_cov += covered
@@ -572,6 +579,8 @@ class LiveEngine:
                 "imb": round(self.imbalance, 3),
                 "cusum": round(self.cusum.S / self.cusum.threshold, 3) if self.cusum else None,
                 "ks": round(self.ks_stat / self.ks_limit, 3) if self.ks_stat is not None else None,
+                # The forecast whose outcome just arrived: when made, what it said, whether right.
+                **(self.last_call or {}),
             }
         )
         self.series_count += 1

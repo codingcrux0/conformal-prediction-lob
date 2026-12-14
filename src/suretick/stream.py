@@ -167,6 +167,7 @@ class StreamResult:
     monitors: tuple[str, ...] = ()  # alarm kinds this policy can raise
     events: list[dict] = field(default_factory=list)
     h: int = 10  # label horizon in steps
+    cal_probs: np.ndarray | None = None  # the first model's probabilities on its calibration window
 
     @property
     def pred(self) -> np.ndarray:
@@ -201,6 +202,7 @@ class _Engine:
         self.head: dict | None = None
         self.first_live: int | None = None
         self.last_switch = -(10**9)
+        self.cal_probs0: np.ndarray | None = None
 
     # ------------------------------------------------------------------ fitting
     def fit(self, train: slice, cal: slice, now: int, model=None) -> None:
@@ -213,6 +215,8 @@ class _Engine:
         if self.p.regime_bank:
             self._register_head(now, cal.start)
         cal_probs = self.model.predict_proba(X[cal])
+        if self.cal_probs0 is None:
+            self.cal_probs0 = cal_probs
         self.cal_slice = cal
         self.cal_scores = lac_scores(cal_probs, y[cal])
         self.cal_acc = float(np.mean(cal_probs.argmax(1) == y[cal]))
@@ -489,4 +493,5 @@ def run_stream(
         monitors=monitors,
         events=eng.events,
         h=cfg.h,
+        cal_probs=eng.cal_probs0,
     )

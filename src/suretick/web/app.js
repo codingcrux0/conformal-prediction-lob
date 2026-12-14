@@ -29,6 +29,11 @@ const WIDTH = { regime_bank: 2.8, shift_aware: 2, ks_retrain: 2, static: 2.4 };
 const SHIFT_NAMES = {
   covariate: "Harmless shift", concept: "Harmful shift", return: "Market recovers", concept2: "Harmful shift returns",
 };
+const TRUST_WAYS = [
+  { key: "trust", name: "Trust layer", slot: "--s1", dash: "", width: 2.8 },
+  { key: "commit", name: "Commit rule alone", slot: "--s3", dash: "7 4", width: 2 },
+  { key: "every", name: "Act on every forecast", slot: "--s4", dash: "1 5", width: 2.4 },
+];
 const POLICY_SHORT = {
   regime_bank: "Shift-aware + regime memory", shift_aware: "Shift-aware, no memory",
   ks_retrain: "Retrain on every KS alarm", static: "Static",
@@ -46,7 +51,7 @@ const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const state = {
   view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
-  focus: "regime_bank", mapMetric: "coverage", charts: [], server: null, uploaded: null,
+  focus: "regime_bank", mapMetric: "coverage", priceKind: "candles", priceBucket: 5, pxKind: "candles", pxGroup: 3, pxCalls: true, priceCalls: true, charts: [], server: null, uploaded: null,
   live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null },
 };
 
@@ -84,16 +89,17 @@ function minuteLabel(t) {
 
 // One chart: shared crosshair across `group`, a tooltip, optional markers.
 function drawChart(host, spec, group) {
-  host.querySelector("svg")?.remove();
-  const { x, series, domain, fmt, ref, shifts = [], events, label } = spec;
+  host.querySelector(":scope > svg")?.remove();
+  const { x, series, domain, fmt, ref, shifts = [], events, label, bands = [], extraTip } = spec;
   if (x.length < 2) return null;
   const W = Math.max(host.clientWidth, 320), H = spec.height || 230;
   const m = { l: spec.left || 48, r: 14, t: 22, b: 26 };
   const [y0, y1] = domain;
-  const x0 = x[0], x1 = x[x.length - 1];
+  const [x0, x1] = spec.xDomain || [x[0], x[x.length - 1]];  // live charts fix the window so old points stay put
   const sx = (v) => m.l + ((v - x0) / (x1 - x0)) * (W - m.l - m.r);
   const sy = (v) => H - m.b - ((v - y0) / (y1 - y0)) * (H - m.t - m.b);
   const root = svg("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": label }, host);
+  if (spec.still) root.style.animation = "none";  // live charts grow in place: no fade-in on every update
 
   const axis = svg("g", { class: "axis" }, root);
   for (const t of niceTicks(y0, y1, 4)) {
@@ -103,6 +109,11 @@ function drawChart(host, spec, group) {
   const xs = niceStep((x1 - x0) / 6);
   for (let t = Math.ceil(x0 / xs) * xs; t <= x1 + 1e-9; t += xs) {
     svg("text", { x: sx(t), y: H - 8, "text-anchor": "middle" }, axis).textContent = minuteLabel(t);
+  }
+  for (const b of bands) {  // shaded stretches (the trust layer standing down, or running a remapped model)
+    const bx = sx(b.from), bw = Math.max(sx(b.to) - bx, 1);
+    svg("rect", { x: bx, y: m.t - 4, width: bw, height: H - m.b - m.t + 4, class: `band band-${b.kind}` }, root);
+    if (bw > 64) svg("text", { x: bx + 5, y: H - m.b - 6, class: "bandlabel" }, root).textContent = b.kind === "stand" ? "Standing down" : "Remapped";
   }
   if (ref != null) svg("line", { x1: m.l, x2: W - m.r, y1: sy(ref), y2: sy(ref), class: "refline" }, root);
   for (const s of shifts) {
@@ -138,21 +149,33 @@ function drawChart(host, spec, group) {
     },
     tip(i) {
       const rows = series.map((s) => `<div class="r"><span class="k"><i style="background:${s.color}"></i>${s.name}</span><b>${fmt.tip(s.values[i])}</b></div>`);
+      if (extraTip) rows.push(extraTip(i));
       return `<div class="h">${minuteLabel(x[i]).replace(" min", " minutes")} in</div>${rows.join("")}`;
     },
   };
-  catcher.addEventListener("mousemove", (e) => {
+  const hover = (cx, cy) => {
     const box = root.getBoundingClientRect();
-    const px = ((e.clientX - box.left) / box.width) * W;
+    const px = ((cx - box.left) / box.width) * W;
     const v = x0 + ((px - m.l) / (W - m.l - m.r)) * (x1 - x0);
     let i = 0;  // nearest point (x may be unevenly spaced in live mode)
     while (i < x.length - 1 && x[i + 1] <= v) i++;
     if (i < x.length - 1 && v - x[i] > x[i + 1] - v) i++;
     group.forEach((c) => c && c.setCross(i));
-    showTip(chart.tip(i), e.clientX, e.clientY);
-  });
-  catcher.addEventListener("mouseleave", () => { group.forEach((c) => c && c.hide()); $("tip").hidden = true; });
+    showTip(chart.tip(i), cx, cy);
+  };
+  catcher.addEventListener("mousemove", (e) => { host._hv = [e.clientX, e.clientY]; hover(e.clientX, e.clientY); });
+  catcher.addEventListener("mouseleave", () => { host._hv = null; group.forEach((c) => c && c.hide()); $("tip").hidden = true; });
+  chart.replay = () => keepHover(host, catcher, hover);
   return chart;
+}
+
+// A live chart is rebuilt every second; if the pointer is still over it, show the crosshair and tip again.
+function keepHover(host, area, hover) {
+  const p = host._hv;
+  if (!p) return;
+  const r = area.getBoundingClientRect();
+  if (p[0] < r.left || p[0] > r.right || p[1] < r.top || p[1] > r.bottom) { host._hv = null; $("tip").hidden = true; return; }
+  hover(p[0], p[1]);
 }
 
 function drawEvents(root, events, sx, yBase, fill) {
@@ -265,15 +288,111 @@ function renderCharts() {
     ["c-acc", { series: seriesFor("accuracy"), domain: [0, 1], fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, events: focusEvents, label: "Rolling accuracy of each policy over time" }],
     ["c-cov", { series: seriesFor("coverage"), domain: [Math.max(0, Math.floor(minCov * 10) / 10 - 0.05), 1], fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, ref: d.target_coverage, label: "Rolling coverage of each policy against the 90 percent target" }],
   ];
-  const val = seriesFor("value"), all = val.flatMap((s) => s.values);
+  const val = seriesFor("value"), vs = valueScale(val.flatMap((s) => s.values));
+  specs.push(["c-val", { series: val, domain: vs.domain, left: 56, fmt: { axis: vs.axis, tip: (v) => signed(v, 1) + " ticks" }, ref: 0, label: "Cumulative market-maker value of each policy" }]);
+  const tr = d.trust;
+  $("c-trust").hidden = !tr;
+  if (tr) {
+    const ways = TRUST_WAYS.map((w) => ({ name: w.name, color: css(w.slot), dash: w.dash, width: w.width, values: tr.ways[w.key] }));
+    const ts = valueScale(ways.flatMap((w) => w.values));
+    const bands = [];
+    for (let i = 0; i < tr.state.length; i++) {
+      if (!tr.state[i]) continue;
+      let j = i;
+      while (j + 1 < tr.state.length && tr.state[j + 1] === tr.state[i]) j++;
+      bands.push({ from: d.x[i], to: d.x[Math.min(j + 1, d.x.length - 1)], kind: tr.state[i] === 1 ? "stand" : "adapt" });
+      i = j;
+    }
+    const stateName = ["Trusted", "Standing down", "Remapped to the new market"];
+    specs.push(["c-trust", {
+      series: ways, domain: ts.domain, left: 56, bands, ref: 0,
+      fmt: { axis: ts.axis, tip: (v) => signed(v, 1) + " ticks" },
+      extraTip: (i) => `<div class="r"><span class="k">Trust layer is</span><b>${stateName[tr.state[i]]}</b></div>`,
+      label: "Cumulative value when acting on every forecast, on the commit rule, or on the trust layer",
+    }]);
+    renderTrustLegend(ways);
+  }
+  state.charts = [];
+  for (const [id, spec] of specs) state.charts.push(drawChart($(id), { ...spec, x: d.x, shifts: d.shifts }, state.charts));
+  renderPrice();
+  renderTrustMap();
+}
+
+// The market as candles, with what the chosen policy's model forecast at the end of each candle drawn on top.
+// The page ships the price as one open/high/low/close per chart point; candles group a few of them.
+const CALL_NAMES = { "-1": "Going down", 0: "Staying flat", 1: "Going up" };
+function renderPrice() {
+  const d = state.data, box = $("c-price");
+  box.hidden = !d?.price;
+  if (!d?.price) return;
+  const pol = d.policies[state.focus] || d.policies[ORDER.find((p) => d.policies[p])];
+  const n = d.x.length, bm = d.x[1] - d.x[0];
+  // A long recording, or a narrow screen, would give hair-thin candles with no room for the forecast
+  // triangles: step up to a longer candle until each one has about 6 px.
+  const room = Math.max(30, Math.floor(($("c-price").clientWidth - 90) / 6));
+  let k = state.pxGroup;
+  for (const g of [1, 3, 6, 12, 60]) if (g > k && Math.ceil(n / k) > room) k = g;
+  const candles = [], marks = [];
+  for (let i = 0; i < n; i += k) {
+    const j = Math.min(i + k, n) - 1, hs = d.price.h.slice(i, j + 1), ls = d.price.l.slice(i, j + 1);
+    if (d.price.o[i] == null || d.price.c[j] == null) continue;
+    candles.push({ t: d.x[i] - bm, o: d.price.o[i], c: d.price.c[j], h: Math.max(...hs.filter((v) => v != null)), l: Math.min(...ls.filter((v) => v != null)), n: j - i + 1 });
+    marks.push({ call: pol.call[j], hit: pol.hit[j], sure: pol.sure[j] });
+  }
+  const lo = Math.min(...candles.map((c) => c.l)), hi = Math.max(...candles.map((c) => c.h));
+  const digits = Math.min(6, Math.max(0, 2 - Math.floor(Math.log10(Math.max(hi - lo, 1e-9)))));
+  document.querySelectorAll("#pxKind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === state.pxKind)));
+  document.querySelectorAll("#pxBucket button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.n === k)));
+  $("pxBucket").hidden = state.pxKind !== "candles";
+  $("pxCalls").checked = state.pxCalls;
+  const fmt = (v) => (v == null ? "n/a" : v.toFixed(digits)), tipFmt = (v) => (v == null ? "n/a" : v.toFixed(Math.min(digits + 1, 6)));
+  SureCandles.draw($("c-price"), {
+    candles, kind: state.pxKind, fmt, xFmt: minuteLabel, step: k * bm, minSlots: 1,
+    marks: state.pxCalls && state.pxKind === "candles" ? marks : [],
+    shifts: (d.shifts || []).map((s) => ({ t: s.t, name: SHIFT_NAMES[s.label] || s.label })),
+    up: css("--s3"), down: css("--s2"), label: "Mid price as candlesticks with the model's forecasts", height: 300,
+    tip: showTip, hideTip: () => { $("tip").hidden = true; },
+    extraTip: (i) => {
+      const f = marks[i];
+      return `<div class="r"><span class="k">Forecast then</span><b>${CALL_NAMES[f.call]}${f.sure ? "" : ", not sure"}</b></div>` +
+        `<div class="r"><span class="k">It was</span><b>${f.hit ? "right" : "wrong"}</b></div>`;
+    },
+  });
+  const calls = pol.call.map((c, i) => [c, pol.hit[i], pol.sure[i]]).filter(([c]) => c !== 0);
+  const right = calls.filter(([, h]) => h).length, sure = calls.filter(([, , s]) => s), sureRight = sure.filter(([, h]) => h).length;
+  const rate = (a, b) => (b ? Math.round((a / b) * 100) + "%" : "n/a");
+  $("pxScore").replaceChildren(
+    html("span", {}, `${pol.label}: ${right} of ${calls.length} up or down forecasts were right (${rate(right, calls.length)})`),
+    html("span", {}, `${sureRight} of ${sure.length} when it was sure (${rate(sureRight, sure.length)})`),
+  );
+}
+
+function valueScale(all) {
   const lo = Math.min(0, ...all), hi = Math.max(0, ...all), pad = (hi - lo) * 0.06 || 1;
   const top = Math.max(Math.abs(lo), Math.abs(hi));
   const [div, unit] = top >= 1e6 ? [1e6, "M"] : top >= 1e4 ? [1e3, "k"] : [1, ""];
-  const axisFmt = (v) => (v === 0 ? "0" : signed(v / div, Math.abs(v / div) < 10 && div > 1 ? 1 : 0) + unit);
-  specs.push(["c-val", { series: val, domain: [lo - pad, hi + pad], left: 56, fmt: { axis: axisFmt, tip: (v) => signed(v, 1) + " ticks" }, ref: 0, label: "Cumulative market-maker value of each policy" }]);
-  state.charts = [];
-  for (const [id, spec] of specs) state.charts.push(drawChart($(id), { ...spec, x: d.x, shifts: d.shifts }, state.charts));
-  renderTrustMap();
+  const axis = (v) => (v === 0 ? "0" : signed(v / div, Math.abs(v / div) < 10 && div > 1 ? 1 : 0) + unit);
+  return { domain: [lo - pad, hi + pad], axis };
+}
+
+function renderTrustLegend(ways) {
+  const box = $("trustLegend");
+  box.replaceChildren();
+  const total = state.data.trust.total;
+  ways.forEach((w, k) => {
+    const item = html("span");
+    const sv = svg("svg", { viewBox: "0 0 28 8" });
+    svg("line", { x1: 1, x2: 27, y1: 4, y2: 4, stroke: w.color, "stroke-width": w.width, "stroke-dasharray": w.dash, "stroke-linecap": "round" }, sv);
+    item.append(sv, document.createTextNode(`${w.name}: ${signed(total[TRUST_WAYS[k].key], 0)} ticks`));
+    box.append(item);
+  });
+  for (const [kind, text] of [["stand", "Standing down"], ["adapt", "Remapped model"]]) {
+    const item = html("span");
+    const sv = svg("svg", { viewBox: "0 0 28 12" });
+    svg("rect", { x: 1, y: 0, width: 26, height: 12, rx: 2, class: `band band-${kind}` }, sv);
+    item.append(sv, document.createTextNode(text));
+    box.append(item);
+  }
 }
 
 // A contour map of one policy's score. Across: time. Up: how long a stretch the score is averaged over
@@ -343,6 +462,8 @@ function renderTable() {
   const thead = html("thead"), h1 = html("tr");
   h1.append(html("th", {}, "Minute"));
   for (const p of pols) for (const m of ["accuracy", "coverage", "value"]) h1.append(html("th", {}, `${d.policies[p].label}: ${m}`));
+  if (d.trust) for (const w of TRUST_WAYS) h1.append(html("th", {}, `${w.name}: value`));
+  if (d.trust) h1.append(html("th", {}, "Trust layer state"));
   thead.append(h1);
   const body = html("tbody");
   const every = Math.max(1, Math.round(d.x.length / 40));
@@ -352,6 +473,10 @@ function renderTable() {
     for (const p of pols) {
       const s = d.policies[p];
       tr.append(html("td", {}, pct(s.accuracy[i])), html("td", {}, pct(s.coverage[i])), html("td", {}, signed(s.value[i], 1)));
+    }
+    if (d.trust) {
+      for (const w of TRUST_WAYS) tr.append(html("td", {}, signed(d.trust.ways[w.key][i], 1)));
+      tr.append(html("td", {}, ["Trusted", "Standing down", "Remapped"][d.trust.state[i]]));
     }
     body.append(tr);
   }
@@ -416,6 +541,12 @@ function buildTabs() {
   const focus = $("focus");
   for (const p of ORDER) focus.append(html("option", { value: p }, POLICY_SHORT[p]));
   focus.addEventListener("change", () => { state.focus = focus.value; renderCharts(); });
+  document.querySelectorAll("#pxKind button").forEach((b) => b.addEventListener("click", () => { state.pxKind = b.dataset.k; renderPrice(); }));
+  document.querySelectorAll("#pxBucket button").forEach((b) => b.addEventListener("click", () => { state.pxGroup = +b.dataset.n; renderPrice(); }));
+  $("pxCalls").addEventListener("change", (e) => { state.pxCalls = e.target.checked; renderPrice(); });
+  $("priceCalls").addEventListener("change", (e) => { state.priceCalls = e.target.checked; renderLiveCharts(); });
+  document.querySelectorAll("#priceKind button").forEach((b) => b.addEventListener("click", () => { state.priceKind = b.dataset.k; renderLiveCharts(); }));
+  document.querySelectorAll("#priceBucket button").forEach((b) => b.addEventListener("click", () => { state.priceBucket = +b.dataset.s; renderLiveCharts(); }));
   document.querySelectorAll("#mapMetric button").forEach((b) => b.addEventListener("click", () => { state.mapMetric = b.dataset.m; renderTrustMap(); }));
   document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => showView(b.dataset.v)));
 }
@@ -700,25 +831,84 @@ function renderLivePanels(s) {
   }
 }
 
+// One candle per `bucket` seconds from the once-a-second price samples: open = first, close = last,
+// high and low = the extremes. The newest candle is still forming. The last 80 are drawn.
+function priceCandles(pts, bucket) {
+  const out = [];
+  let cur = null;
+  for (const p of pts) {
+    if (p.mid == null) continue;
+    const b = Math.floor(p.s / bucket);
+    if (cur && cur.b === b) { cur.h = Math.max(cur.h, p.mid); cur.l = Math.min(cur.l, p.mid); cur.c = p.mid; cur.n++; }
+    else { cur = { b, t: (b * bucket) / 60, o: p.mid, h: p.mid, l: p.mid, c: p.mid, n: 1 }; out.push(cur); }
+  }
+  // The forecast whose outcome just arrived belongs to the candle it was made in (kept: the latest one there).
+  const byBucket = new Map(out.map((c) => [c.b, c]));
+  for (const p of pts) {
+    const c = p.fs != null && byBucket.get(Math.floor(p.fs / bucket));
+    if (c) c.f = { call: p.fcall, hit: p.fhit, sure: p.fsure };
+  }
+  return out.slice(-80);
+}
+
+// Use the chosen candle length, unless it would give too few candles to read (just after the page opens):
+// then the next shorter length that does, so the chart always looks like a price chart.
+function chooseBucket(pts, want) {
+  for (const b of [want, 15, 5, 1].filter((v) => v <= want)) {
+    const c = priceCandles(pts, b);
+    if (c.length >= 12 || b === 1) return { bucket: b, candles: c };
+  }
+}
+
+const LIVE_CANDLES = 60;
+const LIVE_WINDOW_MIN = 10;  // the live charts show the last ten minutes and scroll once that is full
+
 function renderLiveCharts() {
-  const pts = state.live.points, s = state.live.last;
-  if (!s || pts.length < 2) return;
+  const s = state.live.last, all = state.live.points;
+  if (!s || all.length < 2) return;
+  // Fixed window: points are only ever added on the right, so the line grows in place instead of being redrawn.
+  const t0 = all[0].s / 60, tEnd = all[all.length - 1].s / 60;
+  const xDomain = tEnd - t0 <= LIVE_WINDOW_MIN ? [t0, t0 + LIVE_WINDOW_MIN] : [tEnd - LIVE_WINDOW_MIN, tEnd];
+  const pts = all.slice(Math.max(0, all.findIndex((p) => p.s / 60 >= xDomain[0]) - 1));
+  if (pts.length < 2) return;
   const x = pts.map((p) => p.s / 60);
   const group = [];
+  let candleChart = null;
   const rate = [
     { name: "Coverage", color: css("--s1"), width: 2.4, values: pts.map((p) => p.cov) },
     { name: "Accuracy", color: css("--s2"), width: 2, dash: "7 4", values: pts.map((p) => p.acc) },
   ];
-  group.push(drawChart($("l-rate"), { x, series: rate, domain: [0, 1], ref: s.target_coverage, fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live coverage and accuracy over the last minute", height: 200 }, group));
+  group.push(drawChart($("l-rate"), { x, series: rate, domain: [0, 1], ref: s.target_coverage, fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live coverage and accuracy over the last minute", height: 200, xDomain, still: true }, group));
   const mids = pts.map((p) => p.mid).filter((v) => v != null);
   if (mids.length > 1) {
     let lo = Math.min(...mids), hi = Math.max(...mids);
     const pad = (hi - lo) * 0.08 || Math.abs(hi) * 1e-4 || 1;
     lo -= pad; hi += pad;
     const digits = Math.max(0, 2 - Math.floor(Math.log10(Math.max(hi - lo, 1e-9))));
-    group.push(drawChart($("l-price"), { x, series: [{ name: "Mid price", color: css("--s1"), values: pts.map((p) => p.mid) }], domain: [lo, hi], left: 72, fmt: { axis: (v) => v.toFixed(Math.min(digits, 6)), tip: (v) => (v == null ? "n/a" : v.toFixed(Math.min(digits + 1, 6))) }, label: "Live mid price", height: 180 }, group));
+    const axisFmt = (v) => v.toFixed(Math.min(digits, 6)), tipFmt = (v) => (v == null ? "n/a" : v.toFixed(Math.min(digits + 1, 6)));
+    document.querySelectorAll("#priceKind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === state.priceKind)));
+    document.querySelectorAll("#priceBucket button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === state.priceBucket)));
+    $("priceBucket").hidden = state.priceKind !== "candles";
+    $("priceCalls").closest("label").hidden = state.priceKind !== "candles";
+    $("priceCalls").checked = state.priceCalls;
+    if (state.priceKind === "candles" && window.SureCandles) {
+      const pick = chooseBucket(all, state.priceBucket);
+      $("priceNote").textContent = pick.bucket === state.priceBucket ? "" : `Showing ${pick.bucket} s candles for now: ${state.priceBucket === 60 ? "1 minute" : state.priceBucket + " s"} candles need a little more history.`;
+      const shown = pick.candles.slice(-LIVE_CANDLES);  // a fixed number of columns: new candles join on the right
+      candleChart = SureCandles.draw($("l-price"), {
+        minSlots: LIVE_CANDLES, candles: shown, kind: "candles", step: pick.bucket / 60, still: true,
+        marks: state.priceCalls ? shown.map((c) => c.f || null) : [],
+        extraTip: (i) => {
+          const f = shown[i].f;
+          return f ? `<div class="r"><span class="k">Forecast then</span><b>${CALL_NAMES[f.call]}${f.sure ? "" : ", not sure"}</b></div><div class="r"><span class="k">It was</span><b>${f.hit ? "right" : "wrong"}</b></div>` : "";
+        }, fmt: tipFmt, xFmt: (t) => minuteLabel(t),
+        up: css("--s3"), down: css("--s2"), label: "Live price as candlesticks", height: 260, tip: showTip, hideTip: () => { $("tip").hidden = true; },
+      });
+    } else {
+      group.push(drawChart($("l-price"), { x, series: [{ name: "Mid price", color: css("--s1"), values: pts.map((p) => p.mid) }], domain: [lo, hi], left: 72, fmt: { axis: axisFmt, tip: tipFmt }, label: "Live mid price", height: 180, xDomain, still: true }, group));
+    }
   }
-  const at = (id, o) => group.push(drawChart($(id), { x, height: 170, ...o }, group));
+  const at = (id, o) => group.push(drawChart($(id), { x, height: 170, xDomain, still: true, ...o }, group));
   const vals = pts.map((p) => p.value);
   const vlo = Math.min(0, ...vals), vhi = Math.max(0, ...vals), vpad = (vhi - vlo) * 0.08 || 1;
   at("l-value", { series: [{ name: "Market-maker value", color: css("--s1"), values: vals }], domain: [vlo - vpad, vhi + vpad], ref: 0, left: 56, fmt: { axis: (v) => (v === 0 ? "0" : signed(v, Math.abs(vhi - vlo) < 20 ? 1 : 0)), tip: (v) => signed(v, 1) + " ticks" }, label: "Live cumulative market-maker value" });
@@ -734,6 +924,8 @@ function renderLiveCharts() {
   at("l-spread", { series: [{ name: "Spread", color: css("--s4"), values: sprd }], domain: [0, Math.max(2, Math.ceil(Math.max(...sprd.filter((v) => v != null)) * 1.2))], fmt: { axis: (v) => String(v), tip: (v) => (v == null ? "n/a" : v + (v === 1 ? " tick" : " ticks")) }, label: "Live bid-ask spread in ticks" });
   at("l-imb", { series: [{ name: "Imbalance", color: css("--s1"), values: pts.map((p) => p.imb) }], domain: [-1, 1], ref: 0, fmt: { axis: (v) => signed(v, 1), tip: (v) => signed(v, 2) }, label: "Live order book imbalance" });
   state.live.charts = group;
+  group.forEach((c) => c && c.replay && c.replay());
+  candleChart?.replay();
 }
 
 // ---------------------------------------------------------------- start

@@ -12,6 +12,7 @@ from .features import (
     build_features,
     forward_move_ticks,
     infer_tick,
+    mid_price,
     purged_split,
     theta_balanced,
     theta_from_spread,
@@ -33,6 +34,7 @@ class Prepared:
     step_seconds: float
     move: np.ndarray  # forward mid-price move over h steps, in ticks
     half_spread: np.ndarray  # half the quoted spread at each row, in ticks
+    mid: np.ndarray  # mid price at each row, in the book's own units
 
     @property
     def econ(self) -> tuple[np.ndarray, np.ndarray]:
@@ -76,6 +78,7 @@ def prepare(
         step_seconds=step_seconds,
         move=move.to_numpy(dtype=float),
         half_spread=feats["spread_ticks"].to_numpy(dtype=float) / 2,
+        mid=mid_price(book).to_numpy(dtype=float),
     )
 
 

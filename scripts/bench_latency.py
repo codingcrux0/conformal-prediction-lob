@@ -4,7 +4,9 @@
 
 Hot path for one new snapshot: incremental features (``OnlineFeatures``), LightGBM class
 probabilities, then the conformal set (q_hat lookup, weighted by a density ratio, the
-most expensive case). Monitors run off the hot path and are timed separately.
+most expensive case). Monitors run off the hot path and are timed separately, and so is the
+trust layer (``decide`` on the hot path, ``observe`` when a label matures, plus its one-off
+costs: start-up, and adopting a remap after a harmful shift).
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from suretick.models import make_model  # noqa: E402
 from suretick.monitors import DomainAUCMonitor, KSMonitor  # noqa: E402
 from suretick.online import OnlineFeatures  # noqa: E402
 from suretick.stream import StreamConfig  # noqa: E402
+from suretick.trust import TrustConfig, TrustLayer  # noqa: E402
 
 
 def pct(x: list[float]) -> str:
@@ -90,6 +93,36 @@ def main() -> None:
         auc.check(cur)
         t_auc.append(time.perf_counter() - t0)
     print(f"off hot path: KS check {pct(t_ks)}; AUC check {pct(t_auc)}")
+    bench_trust(model, P, cfg)
+
+
+def bench_trust(model, P, cfg) -> None:
+    """Trust layer on the same model: start-up, per-decision, per-label and remap-adoption costs."""
+    cal_probs = model.predict_proba(P.X[P.cal])
+    t0 = time.perf_counter()
+    layer = TrustLayer(TrustConfig(horizon=cfg.h)).calibrate(cal_probs, P.y[P.cal])
+    print(f"trust layer start-up (once, default settings): {time.perf_counter() - t0:.2f} s")
+    probs = model.predict_proba(P.X[P.start : P.start + 8000])
+    # A harmful shift half way: the market inverts what the model says.
+    y = P.y[P.start : P.start + 8000].copy()
+    y[4000:] = np.array([2, 1, 0])[y[4000:]]
+    t_dec, t_obs, ids = [], [], []
+    for t in range(len(y)):
+        if t >= cfg.h:
+            t0 = time.perf_counter()
+            layer.observe(ids[t - cfg.h], int(y[t - cfg.h]))
+            t_obs.append(time.perf_counter() - t0)
+        t0 = time.perf_counter()
+        ids.append(layer.decide(probs[t]).t)
+        t_dec.append(time.perf_counter() - t0)
+    kinds = [e["type"] for e in layer.events]
+    print(f"trust decide  {pct(t_dec)}")
+    print(f"trust observe {pct(t_obs)}   (events: {', '.join(kinds) or 'none'})")
+    slow = np.argsort(t_obs)[-3:][::-1]
+    print(
+        "slowest labels (the remap fit and its monitor threshold): "
+        + ", ".join(f"{t_obs[i]:.2f} s" for i in slow)
+    )
 
 
 if __name__ == "__main__":

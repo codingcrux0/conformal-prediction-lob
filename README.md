@@ -48,9 +48,9 @@ If the install fails on a Mac:
 
 | View | What you see |
 |---|---|
-| **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run also has a contour map of coverage or accuracy over time: hover a line to see what it means. |
-| **Real market** | Recorded Bitcoin order books from Binance replayed through every approach. |
-| **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Eight charts, the live order book, a confusion matrix, monitor levels, answer-set sizes, 24 session statistics and a CSV export. No account or key. |
+| **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run shows **the market as candlesticks with the model's forecasts on top** (a triangle per forecast: right, wrong or not sure), a chart of what a trading desk would have done with and without the trust layer, and a contour map of coverage or accuracy over time. |
+| **Real market** | Recorded Bitcoin order books from Binance replayed through every approach, with the same candlestick and forecast chart. |
+| **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Charts grow to the right in real time (the last ten minutes, then they scroll), including live candlesticks with forecast triangles, the live order book, a confusion matrix, monitor levels, answer-set sizes, 24 session statistics and a CSV export. No account or key. |
 | **Your data** | Upload an order book CSV and get the same scoreboard and charts. |
 
 From the terminal:
@@ -59,6 +59,8 @@ From the terminal:
 suretick live --symbol ethusdt         # the app, straight on the live page (BTC, ETH, SOL start instantly)
 suretick sample-data book.csv          # an example order book CSV
 suretick analyze book.csv              # analyse an order book without the browser
+suretick sample-forecasts f.csv        # an example file of forecasts from some model
+suretick trust f.csv --out d.csv       # act / hold / stand down on those forecasts (docs/TRUST.md)
 ```
 
 Live mode uses the internet to read Binance's public order book. On start the app also asks
@@ -80,7 +82,7 @@ git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev,research]"
-pytest                      # 60 tests, about 75 seconds
+pytest                      # 116 tests
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
 </details>
@@ -127,6 +129,7 @@ order book ─► features ─► LightGBM ─► conformal answer set ─► fo
 | **Thresholds that respect the data.** Alarm limits come from the data's own autocorrelation and from how uncertain the error baseline is. | A textbook KS test fires on 97% of checks in a calm market. Ours: about one false error alarm per hour. |
 | **A market-maker score.** Forecast quality as adverse-selection ticks. | Turns "accuracy" into the quantity a trading desk cares about. |
 | **Live, with the same guarantees.** The full system on a real exchange feed. Features, model and conformal set take 0.06 ms (P99); the whole live step, monitors included, about 0.3 ms alone and up to about 1 ms on a busy laptop, against a 100 ms feed interval. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
+| **A trust layer for any model.** `TrustLayer` turns any forecaster's probabilities into *act*, *hold* or *stand down*, notices when the model has broken, and tries a small, tested correction instead of waiting for a full retrain (details: [`docs/TRUST.md`](docs/TRUST.md)). | A desk can keep its own model and still get the safety net. A model that is never updated lost 0.98 ticks per step after a rules change when acted on blindly; with the layer it earned +0.22. |
 | **No leakage by construction.** Labels reach every learner only after they settle; splits are purged with an embargo. | Prevents the silent look-ahead bugs that fake most backtests. Tests enforce it, live mode included. |
 
 We are not aware of prior work combining shift-type-aware conformal adaptation with a
@@ -147,12 +150,12 @@ they react. Mean and 95% bootstrap interval over **20 random seeds**
 
 | | Static | Retrain on KS alarm | Retrain on Page-Hinkley | Shift-aware | **+ regime memory** |
 |---|---|---|---|---|---|
-| Coverage while the harmful regime returns (promise 0.90) | 0.62 | 0.71 | 0.70 | 0.90 | **0.90** [0.897, 0.902] |
-| Accuracy while it returns | 0.22 | 0.29 | 0.27 | 0.27 | **0.49** [0.49, 0.50] |
-| Coverage over the whole stream | 0.72 | 0.76 | 0.83 | 0.90 | **0.90** |
-| Accuracy when it commits to one answer | 0.35 | 0.42 | 0.50 | 0.66 | **0.71** [0.71, 0.72] |
-| Market-maker value (ticks per step) | −0.25 | −0.15 | −0.03 | +0.08 | **+0.15** [0.14, 0.16] |
-| Retrains / switches to a stored model | 0 / 0 | 1.6 / 0 | 2.9 / 0 | 3.3 / 0 | 1.7 / 2.3 |
+| Coverage while the harmful regime returns (promise 0.90) | 0.62 | 0.71 | 0.70 | 0.90 | **0.89** [0.893, 0.896] |
+| Accuracy while it returns | 0.22 | 0.29 | 0.27 | 0.27 | **0.45** [0.44, 0.46] |
+| Coverage over the whole stream | 0.71 | 0.76 | 0.83 | 0.90 | **0.90** |
+| Accuracy when it commits to one answer | 0.35 | 0.42 | 0.50 | 0.66 | **0.71** [0.70, 0.71] |
+| Market-maker value (ticks per step) | −0.25 | −0.15 | −0.03 | +0.08 | **+0.145** [0.138, 0.153] |
+| Retrains / switches to a stored model | 0 / 0 | 1.6 / 0 | 2.9 / 0 | 3.3 / 0 | 1.6 / 2.0 |
 
 **A harmless shift, then a harmful one** (no regime returns):
 
@@ -187,13 +190,43 @@ abstains more often, so it earns less on this measuring stick. Event windows aro
 US jobs report (4 Dec), the Fed decision (9 Dec) and CPI (10 Dec) are added to the app's
 Real market page as they are recorded.
 
+Across the **five shock windows** with clean recordings (moments the frozen screen in
+`configs/events.yaml` flagged as sudden moves; 48 other candidate windows, three
+calm windows and the three scheduled releases had too many gaps in the feed, or no
+recording, and were skipped by the rule, not by us) the same pattern
+holds: coverage 0.90 [0.90, 0.90] for ours against 0.86 [0.81, 0.90] for the static model, and
+during the five minutes after the event 0.90 against 0.79 [0.69, 0.89]. Accuracy when
+committing to one answer is 0.76 [0.69, 0.80] against 0.74 [0.69, 0.77]. Value is 8.1 against
+11.1 ticks per step (intervals overlap widely), because ours abstains more (73% against 59%).
+
 **Live:** a 26-minute live session on Bitcoin (4 Dec 2026, learned from the stream) checked
 7,680 forecasts and held 89.9% coverage, with 69% accuracy when it committed to one answer.
+
+### The trust layer: what a desk does with a forecast that might be wrong
+
+Full write-up with all scenarios: [`docs/TRUST.md`](docs/TRUST.md). A model that is never
+updated, then the market changes its rules (value in ticks per step, 20 seeds, 95% intervals;
+`python scripts/run_trust.py --seeds 20`):
+
+| | Act on every forecast | Commit rule only | **Trust layer** |
+|---|---|---|---|
+| Rules change | −0.98 | +0.12 | **+0.22** [0.20, 0.24] |
+| Rules change, then return | −0.76 | +0.14 | **+0.22** [0.20, 0.23] |
+| Nothing changes | +0.55 | +0.58 | +0.59 |
+| The signal disappears | −0.35 | +0.13 | +0.13 |
+
+It stood down 29 to 40 s after a rules change, never stood down in the 40 runs with no harmful
+change, adopted a corrected model about 97 s after the shift, and did not invent a fix when the
+signal vanished (the last row: it earns what the commit rule earns). On our own adaptive
+systems the gain is small (+0.18 against +0.15 on a rules change), and on five recorded
+Bitcoin shock windows it matched the commit rule (+11.4 against +10.8 ticks per step, wide
+intervals), while acting on every forecast earned more under this toy score. Treat it as a
+risk control, not a profit claim.
 
 ### Honest limitations
 
 * **Memory only helps when regimes return.** Without a return, "shift-aware" and "+ regime
-  memory" are equal (0.487 vs 0.487 accuracy after the harmful shift).
+  memory" are equal (0.487 vs 0.490 accuracy after the harmful shift).
 * **Page-Hinkley retraining matches us after a one-time shift** (0.486 vs 0.487 accuracy).
   Our advantage over it is calibration (0.90 vs 0.85 coverage) and value, not raw accuracy.
 * **A harmless-only shift still costs a little.** A static model is marginally better there
@@ -203,7 +236,8 @@ Real market page as they are recorded.
 * **One-second direction is hard.** Our policies abstain 73–88% of the time in the
   simulations and 63–92% on Bitcoin. This project claims calibrated uncertainty, not
   trading profit.
-* **Real data is still small:** one calm window and one live session so far. The
+* **Real data is still small:** one calm window, five shock windows with clean data and one live
+  session so far. The
   market-maker score is a toy measuring stick that assumes fills do not depend on the
   forecast; it is not a profit claim.
 
@@ -229,13 +263,17 @@ Order book features are autocorrelated, so tests that assume independent rows ar
 
 | Hot path, per snapshot | P50 | P99 |
 |---|---|---|
-| Incremental features | 0.014 ms | 0.018 ms |
-| LightGBM probabilities | 0.027 ms | 0.037 ms |
+| Incremental features | 0.014 ms | 0.017 ms |
+| LightGBM probabilities | 0.028 ms | 0.036 ms |
 | Weighted conformal set | 0.004 ms | 0.006 ms |
-| **Total** | **0.045 ms** | **0.058 ms** (budget: 1 ms) |
+| **Total** | **0.045 ms** | **0.057 ms** (budget: 1 ms) |
+| Trust layer: `decide` (each forecast) | 0.016 ms | 0.078 ms |
+| Trust layer: `observe` (each label) | 0.019 ms | 0.288 ms |
 
-The monitors run off the hot path: a KS check takes 1.5 ms and a domain-classifier check
-3.4 ms. Retraining runs in a background thread in live mode.
+The monitors run off the hot path: a KS check takes 1.4 ms and a domain-classifier check
+3.4 ms. Retraining runs in a background thread in live mode. The trust layer starts in 0.8 s
+(once) and adopting a remap takes about 2.3 s of one core (once per harmful shift); call
+`observe` from a worker thread if a pause that long is not acceptable.
 
 ## Real data and live mode
 
@@ -253,14 +291,16 @@ python scripts/build_live_models.py         # retrain the models live mode start
 
 ```
 src/suretick/        the library: data, features, models, conformal, monitors, stream engine
+src/suretick/trust.py the trust layer (act / hold / stand down, remap adapter); forecasts.py reads forecast files
 src/suretick/live.py live mode (LiveEngine + the Binance stream); live_models/ holds its shipped models
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
-tests/            60 tests (leakage, conformal coverage, monitors, live engine, uploads, server safety)
-docs/             LEARN.md (every idea explained from zero), DEMO.md (finals script), TEAM.md
+tests/            116 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 
 * [`docs/LEARN.md`](docs/LEARN.md): a beginner's guide to every idea, file by file.
+* [`docs/TRUST.md`](docs/TRUST.md): the trust layer, how to use it with your own model, and its evidence and limits.
 * [`docs/DEMO.md`](docs/DEMO.md): the 3-minute demo, the backup plan and judges' questions.
 * [`CONTEXT.md`](CONTEXT.md): project rules, decisions and current state.
 

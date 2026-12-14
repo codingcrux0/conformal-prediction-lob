@@ -37,14 +37,14 @@ def slug(text: str) -> str:
 def calm_candidates(root, symbol, first, last, busy, rules, n):
     """Calm window centres with the fewest feed gaps, at least 3 h away from any event."""
     book = load_book(root, symbol, first, last, levels=1)  # read once, slice per candidate
-    times = book["time"].astype("int64").to_numpy()
     gap = book["gap"].to_numpy()
     out = []
     for c in pd.date_range(first.ceil("30min"), last, freq="30min"):
         start, end = window_bounds(c, rules)
         if start < first or end > last or any(abs(c - b) < pd.Timedelta(hours=3) for b in busy):
             continue
-        lo, hi = times.searchsorted([start.value, end.value])
+        # Compare timestamps, not integers: pandas 3 stores times in microseconds, Timestamp.value is ns.
+        lo, hi = (int(i) for i in book["time"].searchsorted([start, end]))
         share = float(gap[lo:hi].mean()) if hi > lo else 1.0
         if share <= rules["window"]["max_gap_share"]:
             out.append((share, c))

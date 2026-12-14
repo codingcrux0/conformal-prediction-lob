@@ -1,3 +1,12 @@
-"""Calibrated, shift-aware limit order book forecasting."""
+"""SureTick: calibrated order book forecasting under regime shifts."""
 
-__version__ = "0.3.5"
+__version__ = "0.4.0"
+
+
+def __getattr__(name: str):
+    """``from suretick import TrustLayer`` without importing scikit-learn at start-up."""
+    if name in ("TrustLayer", "TrustConfig", "Decision"):
+        from . import trust
+
+        return getattr(trust, name)
+    raise AttributeError(f"module 'suretick' has no attribute {name!r}")

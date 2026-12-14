@@ -74,3 +74,43 @@ def test_mean_uncertainty_counts_disagreement_between_estimates():
     same = mean_uncertainty([a, b], 600)
     apart = mean_uncertainty([a, b + 0.5], 600)
     assert 0 < same < 0.1 and apart > 0.24
+
+
+def _brute_force_arl0(step, init_state, ref_values, target_arl, grid, block, n_sims, rng, mean_sd, groups=20):
+    """The original, slow formulation of ``calibrate_arl0`` (every grid value checked at every
+    step), kept here to prove the fast one gives identical answers."""
+    ref_values = np.asarray(ref_values, dtype=float)
+    n, G = len(ref_values), len(grid)
+    offset = np.repeat(rng.normal(0.0, mean_sd, groups), n_sims // groups)
+    max_len = int(3 * target_arl)
+    first = np.full((n_sims, G), float(max_len))
+    alive = np.ones((n_sims, G), dtype=bool)
+    idx = rng.integers(0, n, n_sims)
+    state = init_state
+    chunk = 4096
+    for t0 in range(0, max_len, chunk):
+        jumps = rng.random((chunk, n_sims)) < 1.0 / block
+        fresh = rng.integers(0, n, (chunk, n_sims))
+        for i in range(min(chunk, max_len - t0)):
+            idx = np.where(jumps[i], fresh[i], (idx + 1) % n)
+            state, stat = step(state, ref_values[idx] + offset)
+            cross = alive & (stat[:, None] > grid[None, :])
+            if cross.any():
+                first[cross] = t0 + i + 1
+                alive &= ~cross
+        if not alive[:, -1].any():
+            break
+    arl = 1.0 / (1.0 / first.reshape(groups, -1, G).mean(axis=1)).mean(axis=0)
+    ok = np.nonzero(arl >= target_arl)[0]
+    return float(grid[ok[0]] if len(ok) else grid[-1]), arl
+
+
+def test_fast_threshold_calibration_matches_the_brute_force_one():
+    scores = np.random.default_rng(0).beta(2, 3, 800)
+    grid = np.linspace(0.5, 30, 60)
+    step = CUSUM.vector_step(scores.mean(), scores.std(), 1.0)
+    kw = dict(target_arl=1500, grid=grid, block=50, n_sims=40, mean_sd=0.04)
+    fast = calibrate_arl0(step, np.zeros(40), scores, rng=np.random.default_rng(5), **kw)
+    slow = _brute_force_arl0(step, np.zeros(40), scores, rng=np.random.default_rng(5), **kw)
+    assert fast[0] == slow[0]
+    np.testing.assert_array_equal(fast[1], slow[1])

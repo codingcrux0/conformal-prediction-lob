@@ -775,6 +775,10 @@ table.score { width: 100%; border-collapse: collapse; font-size: 14px; }
   padding: 12px 16px;
   margin-bottom: 14px;
 }
+.band { stroke: none; }
+.band-stand { fill: var(--s2); fill-opacity: 0.16; }
+.band-adapt { fill: var(--s1); fill-opacity: 0.14; }
+.bandlabel { font-size: 11px; font-weight: 600; fill: var(--muted); }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13.5px; font-weight: 500; margin: 0 0 8px; }
 .legend span { display: inline-flex; align-items: center; gap: 8px; }
 .legend svg { width: 28px; height: 8px; overflow: visible; }
@@ -1070,9 +1074,14 @@ body.hero-ready .hero-stagger {
 }
 .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.seg-row { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.candles { display: block; width: 100%; touch-action: none; }
 .contour { position: relative; }
 .contour canvas { cursor: crosshair; }
 .contour-read { margin-top: 8px; min-height: 3.2em; font-size: 13px; color: var(--muted); line-height: 1.45; }
 .contour-read b { color: var(--ink); }
 
 .top nav a { white-space: nowrap; }
+
+.inline-check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+.inline-check input { accent-color: var(--s1); width: 16px; height: 16px; }

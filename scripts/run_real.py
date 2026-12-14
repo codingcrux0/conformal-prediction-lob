@@ -13,16 +13,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 import yaml
 
-from suretick.data.binance import load_book
 from suretick.experiment import run_all_policies
 from suretick.metrics import summarize
-from suretick.realdata import STEPS_PER_MIN, prepare_window, recorded_range, utc
+from suretick.realdata import STEPS_PER_MIN, event_windows, prepare_window, recorded_range
 from suretick.report import markdown_tables, summarize_runs
-from suretick.screen import find_shocks
 from suretick.stream import StreamConfig
 
 
@@ -52,32 +49,7 @@ def main() -> None:
     first, last = recorded_range(a.root, symbol)
     print(f"recordings for {symbol}: {first} .. {last}")
 
-    windows = []  # (center, kind, name)
-    if a.center:
-        windows.append((utc(a.center), "event", "custom"))
-    else:
-        scheduled = [(utc(e["time"]), "scheduled", e["name"]) for e in rules["scheduled"]]
-        windows += [w for w in scheduled if first <= w[0] <= last]
-        if not a.no_shocks:
-            s = rules["shock_screen"]
-            book = load_book(a.root, symbol, first, last, levels=1)
-            shocks = find_shocks(
-                book,
-                s["vol_ratio"],
-                s["lookback_h"],
-                s["min_separation_h"],
-                exclude=[w[0] for w in scheduled],
-            )
-            windows += [(t, "shock", f"shock {t:%m-%d %H:%M}") for t in shocks]
-        if a.calm:
-            busy = [w[0] for w in windows]
-            rng = np.random.default_rng(0)
-            candidates = pd.date_range(
-                first + pd.Timedelta(hours=2), last - pd.Timedelta(hours=1), freq="30min"
-            )
-            candidates = [c for c in candidates if all(abs(c - b) > pd.Timedelta(hours=3) for b in busy)]
-            for c in rng.permutation(len(candidates))[: a.calm]:
-                windows.append((candidates[c], "calm", f"calm {candidates[c]:%m-%d %H:%M}"))
+    windows = event_windows(a.root, rules, a.calm, not a.no_shocks, a.center)
 
     a.out.mkdir(parents=True, exist_ok=True)
     rows, log = [], []

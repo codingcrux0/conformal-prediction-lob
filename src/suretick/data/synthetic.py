@@ -45,6 +45,8 @@ COVARIATE = Regime("covariate", depth_scale=0.35, spread_extra=1.5, impact=1.0)
 # Same thin book, but imbalance now predicts the opposite move.
 CONCEPT = Regime("concept", depth_scale=0.35, spread_extra=1.5, impact=-0.7)
 CONCEPT_FROM_CALM = Regime("concept", impact=-0.7)
+# The price stops responding to imbalance at all: the signal is gone, nothing to learn again.
+SIGNAL_LOST = Regime("lost", impact=0.0)
 # The market goes back to normal: same parameters as CALM, but named so it counts as a shift.
 RETURN_TO_CALM = Regime("return")
 
@@ -75,6 +77,7 @@ def make_scenario(kind: str, n_steps: int | None = None) -> Scenario:
     n_steps = n_steps or (34_000 if kind == "recurring" else 26_000)
     table = {
         "null": ((0, CALM),),
+        "signal_lost": ((0, CALM), (cov_at, SIGNAL_LOST)),
         "covariate_only": ((0, CALM), (cov_at, COVARIATE)),
         "concept_only": ((0, CALM), (cov_at, CONCEPT_FROM_CALM)),
         "both": ((0, CALM), (cov_at, COVARIATE), (con_at, CONCEPT)),

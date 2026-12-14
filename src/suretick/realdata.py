@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from .data.binance import load_book
 from .experiment import Prepared, prepare
+from .screen import find_shocks
 from .stream import StreamConfig
 
 STEPS_PER_MIN = 600  # 100 ms grid
@@ -59,3 +61,32 @@ def prepare_window(
     at = int(book["time"].searchsorted(center))
     shifts = [(at, label)] if label else []
     return prepare(book, cfg, n_train, n_cal, shifts=shifts, step_seconds=0.1, theta_rule=rules["theta_rule"])
+
+
+def event_windows(
+    root: Path, rules: dict, calm: int = 0, shocks: bool = True, center: str | None = None
+) -> list[tuple[pd.Timestamp, str, str]]:
+    """The pre-registered windows as (center, kind, name): scheduled events inside the
+    recorded range, screened shocks, and ``calm`` calm windows for false alarms. ``center``
+    asks for one custom window instead."""
+    if center:
+        return [(utc(center), "event", "custom")]
+    symbol = rules["symbol"]
+    first, last = recorded_range(root, symbol)
+    scheduled = [(utc(e["time"]), "scheduled", e["name"]) for e in rules["scheduled"]]
+    windows = [w for w in scheduled if first <= w[0] <= last]
+    if shocks:
+        s = rules["shock_screen"]
+        book = load_book(root, symbol, first, last, levels=1)
+        found = find_shocks(
+            book, s["vol_ratio"], s["lookback_h"], s["min_separation_h"], exclude=[w[0] for w in scheduled]
+        )
+        windows += [(t, "shock", f"shock {t:%m-%d %H:%M}") for t in found]
+    if calm:
+        busy = [w[0] for w in windows]
+        rng = np.random.default_rng(0)
+        candidates = pd.date_range(first + pd.Timedelta(hours=2), last - pd.Timedelta(hours=1), freq="30min")
+        candidates = [c for c in candidates if all(abs(c - b) > pd.Timedelta(hours=3) for b in busy)]
+        for c in rng.permutation(len(candidates))[:calm]:
+            windows.append((candidates[c], "calm", f"calm {candidates[c]:%m-%d %H:%M}"))
+    return windows

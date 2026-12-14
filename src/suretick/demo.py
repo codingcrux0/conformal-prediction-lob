@@ -93,6 +93,59 @@ def _events(res: StreamResult, start: int, step_seconds: float) -> list[dict]:
     return out
 
 
+TRUST_WAYS = ("every", "commit", "trust")
+TRUST_STATES = ("healthy", "stand_down", "adapted")
+
+
+def _trust_payload(P: Prepared, res: StreamResult, cfg, seed: int, take: np.ndarray) -> dict | None:
+    """What a trading desk would have done with the frozen ``static`` model: act on every
+    forecast, on the commit rule alone, or on the trust layer. Cumulative value for each (in
+    ticks), the layer's state at each chart point, and its stand-down / remap / recovery marks."""
+    from .conformal import commit_decisions
+    from .metrics import side_value_steps
+    from .trust import TrustConfig, TrustLayer, replay
+
+    if res.cal_probs is None:
+        return None
+    layer = TrustLayer(TrustConfig(horizon=cfg.h, seed=seed)).calibrate(res.cal_probs, P.y[P.cal])
+    tr = replay(layer, res.probs, P.y, res.start, res.end, cfg.h)
+    idx = np.arange(res.start, res.end)
+    pred = res.probs[idx].argmax(1)
+    guess = np.where(pred == 2, 1, np.where(pred == 0, -1, 0))
+    commit = commit_decisions(res.probs, P.y, res.start, res.end, cfg.h)[idx]
+    sides = {"every": guess, "commit": np.where(commit, guess, 0), "trust": tr.side}
+    ways = {k: np.cumsum(side_value_steps(v, P.move[idx], P.half_spread[idx])) for k, v in sides.items()}
+    states = np.array([TRUST_STATES.index(v) for v in tr.state])
+    names = {"stand_down": "stand_down", "adapted": "adapted", "recovered": "recovered"}
+    return {
+        "ways": {k: [round(float(v[i]), 2) for i in take] for k, v in ways.items()},
+        "total": {k: round(float(v[-1]), 1) for k, v in ways.items()},
+        "state": [int(states[i]) for i in take],
+        "events": [
+            {"t": round(e["t"] * P.step_seconds / 60, 3), "type": names[e["type"]]}
+            for e in tr.events
+            if e["type"] in names
+        ],
+    }
+
+
+def _price_payload(P: Prepared, start: int, end: int, stride: int, sample: np.ndarray) -> dict:
+    """Open, high, low and close of the mid price in each chart bucket (the rows up to and
+    including each chart point), so the page can draw candles and the forecasts on top of them."""
+    o, h, lo, c = [], [], [], []
+    for s in sample:
+        seg = P.mid[max(s - stride + 1, start) : s + 1]
+        seg = seg[np.isfinite(seg)]
+        if not len(seg):  # a gap in the feed: carry the last close
+            seg = np.array([c[-1] if c else np.nan])
+        o.append(seg[0]), h.append(seg.max()), lo.append(seg.min()), c.append(seg[-1])
+    digits = 6
+    return {
+        k: [None if not np.isfinite(v) else round(float(v), digits) for v in col]
+        for k, col in zip("ohlc", (o, h, lo, c))
+    }
+
+
 def _clean(d: dict) -> dict:
     return {
         k: (round(v, 4) if isinstance(v, float) and np.isfinite(v) else None if isinstance(v, float) else v)
@@ -142,10 +195,15 @@ def payload_from_prepared(
             "accuracy": [round(float(acc[i]), 4) for i in take],
             "coverage": [round(float(cov[i]), 4) for i in take],
             "value": [round(float(cum[i]), 2) for i in take],
+            # What the model said at each chart point: -1 fall, 0 flat, 1 rise; whether it was right
+            # (once the outcome matured); and whether it was sure (a one-answer set).
+            "call": [int(res.pred[start + i]) - 1 for i in take],
+            "hit": [int(res.pred[start + i] == P.y[start + i]) for i in take],
+            "sure": [int(res.sets[start + i].sum() == 1) for i in take],
             "events": _events(res, start, P.step_seconds),
             "summary": _clean(summary),
         }
-    return {
+    out = {
         **(meta or {}),
         "seed": seed,
         "title": title,
@@ -154,7 +212,13 @@ def payload_from_prepared(
         "x": _minutes(sample, start, P.step_seconds),
         "shifts": [{"t": round((s - start) * P.step_seconds / 60, 3), "label": n} for s, n in P.shifts],
         "policies": pol,
+        "price": _price_payload(P, start, end, stride, sample),
     }
+    if "static" in results:
+        trust = _trust_payload(P, results["static"], cfg, seed, sample - start)
+        if trust:
+            out["trust"] = trust
+    return out
 
 
 def build_payload(scenario: str, seed: int = 0, policies: tuple[str, ...] = POLICY_ORDER) -> dict:

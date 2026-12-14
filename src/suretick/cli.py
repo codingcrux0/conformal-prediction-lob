@@ -4,6 +4,8 @@ suretick serve                    open the app (simulations, real market, live, 
 suretick live --symbol btcusdt    open the app on the live page for one market
 suretick analyze book.csv         analyse your own order book in the terminal
 suretick sample-data book.csv     write an example order book CSV
+suretick trust forecasts.csv      trust decisions for your own model's forecasts (any model)
+suretick sample-forecasts f.csv   write an example forecasts CSV
 suretick build-demo               regenerate the simulation data shipped with the app
 """
 
@@ -46,6 +48,44 @@ def _print_scoreboard(payload: dict) -> None:
     print("\nregime_bank and shift_aware are ours; ks_retrain and static are baselines.")
 
 
+def _print_trust(report: dict) -> None:
+    w = report["ways"]
+    pct = lambda v: "n/a" if v is None else f"{v:.1%}"  # noqa: E731
+    print(
+        f"{report['rows']:,} forecasts: {report['calibration_rows']:,} taught the layer what healthy looks "
+        f"like, {report['decided_rows']:,} were decided on."
+    )
+    print(
+        f"Time spent: trusted {report['healthy_share']:.1%}, standing down {report['stand_down_share']:.1%}, "
+        f"remapped {report['remapped_share']:.1%}."
+    )
+    names = {
+        "stand_down": "stood down",
+        "adapted": "remapped to the new market",
+        "recovered": "trusted again",
+    }
+    for e in report["events"]:
+        print(f"  row {e['row']:>9,}: {names.get(e['type'], e['type'])}")
+    labels = {
+        "every_forecast": "act on every forecast",
+        "commit_rule": "commit rule alone",
+        "trust_layer": "trust layer",
+    }
+    head = f"\n{'':26s}{'acts':>8s}{'right when it acts':>20s}"
+    head += f"{'value (ticks/step)':>20s}" if report["has_value"] else ""
+    print(head)
+    for k, label in labels.items():
+        row = f"{label:26s}{pct(w[k]['acts']):>8s}{pct(w[k]['hit_rate']):>20s}"
+        if report["has_value"]:
+            row += f"{w[k]['value']:>+20.3f}"
+        print(row)
+    if report["has_value"]:
+        print(
+            "\nValue is a forecast-quality yardstick (pull the quote the forecast says is stale), "
+            "not a profit claim."
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="suretick",
@@ -61,6 +101,18 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("csv", type=Path)
     an.add_argument("--step", type=float, default=None, help="seconds between rows (default: from the file)")
     an.add_argument("--out", type=Path, default=None, help="also save the full result as JSON")
+    tr = sub.add_parser("trust", help="trust decisions for your own model's forecasts (see sample-forecasts)")
+    tr.add_argument("csv", type=Path)
+    tr.add_argument("--horizon", type=int, default=10, help="steps until an outcome is known (default 10)")
+    tr.add_argument(
+        "--calibration", type=float, default=0.25, help="share of rows that teach the layer (default 0.25)"
+    )
+    tr.add_argument(
+        "--no-adapt", action="store_true", help="only stand down; never remap the model's outputs"
+    )
+    tr.add_argument("--out", type=Path, default=None, help="also save one decision per row as CSV")
+    sf = sub.add_parser("sample-forecasts", help="write an example forecasts CSV")
+    sf.add_argument("out", type=Path, nargs="?", default=Path("suretick-sample-forecasts.csv"))
     sd = sub.add_parser("sample-data", help="write an example order book CSV")
     sd.add_argument("out", type=Path, nargs="?", default=Path("suretick-sample-book.csv"))
     b = sub.add_parser("build-demo", help="regenerate the simulation data shipped with the app")
@@ -79,6 +131,30 @@ def main(argv: list[str] | None = None) -> int:
 
         args.out.write_text(sample_csv())
         print(f"wrote {args.out} (simulated: a harmless shift, then a harmful one)")
+        return 0
+    if args.cmd == "sample-forecasts":
+        from .forecasts import sample_csv as sample_forecasts
+
+        print("Simulating a market and training a model (a few seconds)...", flush=True)
+        args.out.write_text(sample_forecasts())
+        print(f"wrote {args.out} (simulated: a model trained once, then the market turns against it)")
+        return 0
+    if args.cmd == "trust":
+        from .forecasts import ForecastError, analyze_forecasts, decisions_csv, read_forecasts
+
+        print("Reading and running the trust layer (about 20 seconds)...", flush=True)
+        try:
+            probs, y, econ = read_forecasts(args.csv)
+            report = analyze_forecasts(
+                probs, y, econ, args.horizon, args.calibration, adapt=not args.no_adapt
+            )
+        except (ForecastError, FileNotFoundError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        _print_trust(report)
+        if args.out:
+            args.out.write_text(decisions_csv(report))
+            print(f"decisions: {args.out}")
         return 0
     if args.cmd == "analyze":
         from .analyze import BookError, analyze_csv
