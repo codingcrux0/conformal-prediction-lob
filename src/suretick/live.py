@@ -566,10 +566,18 @@ class LiveEngine:
         r = self.recent
         enough = len(r) >= 50
         mid = self.mid[self._i(t)]
+        # The price over the second that just ended (ten steps): a one-second candle's open, high and low.
+        sec = self.mid[max(self._i(t) - round(1 / STEP_SECONDS) + 1, 0) : self._i(t) + 1]
+        sec = sec[np.isfinite(sec)]
+        ohl = {}
+        if len(sec):
+            o, h, lo = (round(float(v), 6) for v in (sec[0], sec.max(), sec.min()))
+            ohl = {"o": o, "h": h, "l": lo}
         self.series.append(
             {
                 "s": round(t * STEP_SECONDS, 1),
                 "mid": round(float(mid), 6) if np.isfinite(mid) else None,
+                **ohl,
                 "acc": round(sum(c for _, c, _ in r) / len(r), 4) if enough else None,
                 "cov": round(sum(c for c, _, _ in r) / len(r), 4) if enough else None,
                 "value": round(float(self.value), 2),

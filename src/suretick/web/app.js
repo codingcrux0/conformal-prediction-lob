@@ -783,14 +783,41 @@ function renderLivePanels(s) {
   const sizes = $("pSizes"), Z = s.set_sizes || [], tot = Z.reduce((a, v) => a + v, 0);
   sizes.replaceChildren();
   if (tot) {
-    const bars = html("div", { class: "bars" });
-    [[1, "1 answer: confident"], [2, "2 answers: not sure"], [3, "3 answers: no idea"], [0, "0 answers: nothing fits"]].forEach(([k, label]) => {
-      const bar = html("div", { class: "bar" }), line = html("b"), fill = html("span", { class: k === 1 ? "" : "hollow" });
-      line.append(html("em", { style: "font-style:normal" }, label), html("em", { style: "font-style:normal" }, `${num(Z[k])} · ${pct(Z[k] / tot)}`));
-      fill.style.width = (Z[k] / tot) * 100 + "%";
-      bar.append(line, fill); bars.append(bar);
+    // A donut: four shares of one whole (every forecast checked so far), with the numbers beside it.
+    const parts = [[1, "1 answer: confident", css("--s3")], [2, "2 answers: not sure", css("--s2")], [3, "3 answers: no idea", css("--muted")], [0, "0 answers: nothing fits", css("--s1")]];
+    const R = 52, r = 34, NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "-60 -60 120 120"); svg.setAttribute("class", "donut"); svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Answer set sizes: ${pct(Z[1] / tot)} confident`);
+    const pos = (a, rad) => `${(rad * Math.sin(a)).toFixed(2)},${(-rad * Math.cos(a)).toFixed(2)}`;
+    let a0 = 0;
+    parts.forEach(([k, label, color]) => {
+      const share = Z[k] / tot;
+      if (!share) return;
+      const a1 = a0 + Math.min(share, 0.9999) * 2 * Math.PI, big = a1 - a0 > Math.PI ? 1 : 0;
+      const seg = document.createElementNS(NS, "path");
+      seg.setAttribute("d", `M${pos(a0, R)}A${R},${R} 0 ${big} 1 ${pos(a1, R)}L${pos(a1, r)}A${r},${r} 0 ${big} 0 ${pos(a0, r)}Z`);
+      seg.setAttribute("fill", color); seg.setAttribute("stroke", "var(--bg, #fff)"); seg.setAttribute("stroke-width", 2);
+      seg.addEventListener("pointermove", (e) => showTip(`<div class="h">${label}</div><div class="r"><span class="k">Forecasts</span><b>${num(Z[k])}</b></div><div class="r"><span class="k">Share</span><b>${pct(share)}</b></div>`, e.clientX, e.clientY));
+      seg.addEventListener("pointerleave", () => { $("tip").hidden = true; });
+      svg.append(seg);
+      a0 = a1;
     });
-    sizes.append(bars);
+    const mid = document.createElementNS(NS, "text");
+    mid.setAttribute("text-anchor", "middle"); mid.setAttribute("class", "donut-mid");
+    const big = document.createElementNS(NS, "tspan"), small = document.createElementNS(NS, "tspan");
+    big.setAttribute("x", 0); big.setAttribute("y", 4); big.textContent = pct(Z[1] / tot);
+    small.setAttribute("x", 0); small.setAttribute("y", 18); small.textContent = "confident";
+    mid.append(big, small); svg.append(mid);
+    const legend = html("ul", { class: "donut-key" });
+    parts.forEach(([k, label, color]) => {
+      const li = html("li"), dot = html("i");
+      dot.style.background = color;
+      li.append(dot, html("span", {}, label), html("b", {}, `${num(Z[k])} · ${pct(Z[k] / tot)}`));
+      legend.append(li);
+    });
+    const wrap = html("div", { class: "donut-wrap" });
+    wrap.append(svg, legend);
+    sizes.append(wrap);
   } else sizes.textContent = "Fills in once forecasts have been checked.";
 
   // numbers behind it all
@@ -831,16 +858,16 @@ function renderLivePanels(s) {
   }
 }
 
-// One candle per `bucket` seconds from the once-a-second price samples: open = first, close = last,
+// One candle per `bucket` seconds from the once-a-second points (each with its own second's open, high, low): open = first, close = last,
 // high and low = the extremes. The newest candle is still forming. The last 80 are drawn.
 function priceCandles(pts, bucket) {
   const out = [];
   let cur = null;
   for (const p of pts) {
     if (p.mid == null) continue;
-    const b = Math.floor(p.s / bucket);
-    if (cur && cur.b === b) { cur.h = Math.max(cur.h, p.mid); cur.l = Math.min(cur.l, p.mid); cur.c = p.mid; cur.n++; }
-    else { cur = { b, t: (b * bucket) / 60, o: p.mid, h: p.mid, l: p.mid, c: p.mid, n: 1 }; out.push(cur); }
+    const b = Math.floor(p.s / bucket), hi = p.h ?? p.mid, lo = p.l ?? p.mid;  // each point carries its own second's range
+    if (cur && cur.b === b) { cur.h = Math.max(cur.h, hi); cur.l = Math.min(cur.l, lo); cur.c = p.mid; cur.n++; }
+    else { cur = { b, t: (b * bucket) / 60, o: p.o ?? p.mid, h: hi, l: lo, c: p.mid, n: 1 }; out.push(cur); }
   }
   // The forecast whose outcome just arrived belongs to the candle it was made in (kept: the latest one there).
   const byBucket = new Map(out.map((c) => [c.b, c]));
@@ -852,12 +879,14 @@ function priceCandles(pts, bucket) {
 }
 
 // Use the chosen candle length, unless it would give too few candles to read (just after the page opens):
-// then the next shorter length that does, so the chart always looks like a price chart.
+// then the next shorter length that does. Below 3 s a candle holds too few price changes and is often a flat
+// dash, so for the first seconds the caller draws the price as a line instead (bucket 1, kind "line").
 function chooseBucket(pts, want) {
-  for (const b of [want, 15, 5, 1].filter((v) => v <= want)) {
+  for (const b of [want, 15, 5, 3].filter((v) => v <= want && v >= 3)) {
     const c = priceCandles(pts, b);
-    if (c.length >= 12 || b === 1) return { bucket: b, candles: c };
+    if (c.length >= 8) return { bucket: b, candles: c, line: false };
   }
+  return { bucket: 1, candles: priceCandles(pts, 1), line: true };
 }
 
 const LIVE_CANDLES = 60;
@@ -893,10 +922,11 @@ function renderLiveCharts() {
     $("priceCalls").checked = state.priceCalls;
     if (state.priceKind === "candles" && window.SureCandles) {
       const pick = chooseBucket(all, state.priceBucket);
-      $("priceNote").textContent = pick.bucket === state.priceBucket ? "" : `Showing ${pick.bucket} s candles for now: ${state.priceBucket === 60 ? "1 minute" : state.priceBucket + " s"} candles need a little more history.`;
+      $("priceNote").textContent = pick.line ? "Candles start once there is about half a minute of price history. Until then the price is drawn as a line."
+        : pick.bucket === state.priceBucket ? "" : `Showing ${pick.bucket} s candles for now: ${state.priceBucket === 60 ? "1 minute" : state.priceBucket + " s"} candles need a little more history.`;
       const shown = pick.candles.slice(-LIVE_CANDLES);  // a fixed number of columns: new candles join on the right
       candleChart = SureCandles.draw($("l-price"), {
-        minSlots: LIVE_CANDLES, candles: shown, kind: "candles", step: pick.bucket / 60, still: true,
+        minSlots: LIVE_CANDLES, candles: shown, kind: pick.line ? "line" : "candles", step: pick.bucket / 60, still: true,
         marks: state.priceCalls ? shown.map((c) => c.f || null) : [],
         extraTip: (i) => {
           const f = shown[i].f;

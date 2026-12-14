@@ -196,6 +196,10 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   swatch, so the page grew without limit; now `:scope > svg`. (2) pandas 3 stores datetimes in
   microseconds, so comparing `astype("int64")` with `Timestamp.value` (ns) emptied `real_index.json`;
   use `searchsorted(Timestamp)`.
+* **Live candles and donut (14 Dec, 0.4.1)**: the first candles were flat dashes because the shortest
+  fallback was a 1 s candle holding one price sample. Live points now carry the open/high/low of their second
+  (`o`, `h`, `l`, from the ten 100 ms steps); candles use 3 s or longer, and until 8 candles exist the price is a
+  line with a note. "Answer set sizes" is now a donut (four shares of one whole, with a legend and hover).
 * **Numbers refreshed for 0.4.0 (14 Dec)**: the README's regime-memory column predated the 11 Dec
   "stop model flapping" change. Rerunning `run_benchmark.py --seeds 20` shows the regime bank now earns
   0.45 accuracy while a harmful regime returns (it was 0.49), coverage 0.894, value +0.145, 1.6 retrains

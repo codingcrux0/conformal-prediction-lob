@@ -72,6 +72,14 @@ def test_live_engine_reports_the_detail_panels(replay):
     assert {"abst", "size", "spread", "imb", "cusum", "ks"} <= set(point)
 
 
+def test_live_points_carry_the_second_price_range(replay):
+    eng, _, _ = replay
+    ranged = [p for p in eng.series if "h" in p]
+    assert len(ranged) > 100
+    assert all(p["l"] <= p["o"] <= p["h"] and p["l"] <= p["mid"] <= p["h"] for p in ranged)
+    assert any(p["h"] > p["l"] for p in ranged)  # a one-second candle can have a real body and wicks
+
+
 def test_live_engine_never_sees_unmatured_labels(replay):
     _, seen, _ = replay
     assert (seen["unmatured"] == -1).all()
