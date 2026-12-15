@@ -400,3 +400,16 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   is written per shell (`updates.update_command`, PowerShell needs `&` before a quoted path). **Release history
   note:** the 0.5.15 `verify` job for macos-latest 3.14 and the CI macOS 3.9 job were cancelled because GitHub never
   gave them a runner (no steps ran), not because of the package; the other 8 install checks passed.
+- **Pitch deck (15 Dec, after 0.5.16; docs only, no release).** `docs/pitch/`: one self-contained HTML deck (no install,
+  works offline; `index.html`, `deck.css`, `deck.js`, Syne + Inter + JetBrains Mono in `fonts/`, real screenshots of the
+  0.5.16 app in `assets/`) plus `SureTick-pitch.pdf`. 11 slides for the pitch (about 5 min; key **S** gives the 8-slide
+  3-minute cut) and 4 appendix slides. The demo slide has a button / key **D** that opens the running app (default
+  `http://127.0.0.1:8000/`, editable) in a full-screen overlay with Live / Real market / Simulations shortcuts, an
+  "app not running" help panel and a "use the online demo" fallback. Presenter window (key **P**) shows notes, a timer and
+  the next slide. Built from the content plan agreed with the owner: sourced evidence only (Fed note 2021, SEC 2013,
+  SEC/CFTC 2010 report), honest numbers only, a "what we do not claim" box and a "not built yet" column. Checked with a
+  headless-Chrome harness: no element outside its slide on any of the 15, no console errors, keys/steps/cut/jump/notes/
+  presenter/demo overlay all pass, PDF has 15 clean pages. Print CSS deliberately drops the gradient-mask card borders
+  and gradient text (they render as grey boxes in some PDF viewers). Headline font is Syne at weight 700: at 800 it is too
+  wide for the layouts. Not used: the Canva and Envato links (they need a login and cannot be fetched), so the style is
+  the owner's reference described in words (black, white, metallic, modern) rather than a copy of the template.

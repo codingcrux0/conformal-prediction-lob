@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SureTick · pitch deck</title>
+<meta name="description" content="SureTick pitch deck: a forecast that knows when it stops working.">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/syne-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="deck.css">
+<style>.notes { display: none; }</style>
+</head>
+<body>
+
+<!-- shared drawings -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="url(#lg)"/><g transform="translate(5 5) scale(.917)"><path d="M3 17l5-6 4 3 9-9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 5-5"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 2l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></symbol>
+    <symbol id="i-wrap" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><rect x="8" y="8" width="8" height="8" rx="2"/></symbol>
+    <symbol id="i-term" viewBox="0 0 24 24"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M8 3H3v5"/><path d="M12 22v-8.3a4 4 0 0 0-1.17-2.87L3 3"/><path d="m15 9 6-6"/></symbol>
+  </defs>
+</svg>
+
+<div id="host">
+<div id="deck">
+  <div class="bg"></div>
+  <div class="grain"></div>
+
+  <!-- ============ 1 · TITLE ============ -->
+  <section class="slide s-title" data-short data-title="SureTick: a forecast that knows when it stops working">
+    <div class="glow" style="--x:78%;--y:48%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span></span><span class="tag">IITB × Optiver · <b>Perceptron Hackathon</b></span></div>
+    <div class="lockup rise"><svg><use href="#logo"/></svg><b>SureTick</b></div>
+    <div class="eyebrow rise">Theme 3 · Problem 4 · Regime shifts</div>
+    <h1 class="metal rise">A forecast that knows when it stops working.</h1>
+    <p class="lead rise">It tells you what the next second looks like, how sure it is, and when to stop trusting it.</p>
+    <div class="team rise"><span class="chip">Aditya Rai</span><span class="chip">Sarvesh Shrirao</span><span class="chip">Rushank Bhoir</span></div>
+    <div class="hero-art pop">
+      <svg id="heroChart" viewBox="0 0 760 620" role="img" aria-label="A forecast with an uncertainty band that widens when the market changes and narrows after SureTick adapts"></svg>
+      <div class="legend"><span class="chip"><i class="dot" style="--c:var(--blue)"></i>forecast band</span><span class="chip"><i class="dot" style="--c:var(--amber)"></i>alarm</span><span class="chip"><i class="dot" style="--c:var(--green)"></i>adapted</span></div>
+    </div>
+    <div class="meta">Team Triple torrent · Finals 15–18 Dec 2026 · IIT Bombay</div>
+    <aside class="notes">[0:10] Say only this:
+“We are Aditya, Sarvesh and Rushank. This is SureTick: a forecast that knows when it stops working.”
+Then go straight to the next slide. Do not explain yet.
+3-minute slot? Press S now: it switches to the 8-slide short version (title, problem, evidence, solution, how, demo, before/after, close). Press S again to go back to the full deck.
+Before you start: laptop plugged in, Wi-Fi on, notifications off, `suretick serve` running, Live started on Bitcoin at least 10 minutes ago.</aside>
+  </section>
+
+  <!-- ============ 2 · PROBLEM ============ -->
+  <section class="slide s-problem" data-short data-title="The problem and the user">
+    <div class="glow" style="--x:12%;--y:80%;--c:rgba(251,191,36,.10)"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>01</b> · The problem</span></div>
+    <div class="cols">
+      <div>
+        <div class="eyebrow rise">The problem</div>
+        <h2 class="metal rise">Market makers quote on forecasts that quietly go stale.</h2>
+        <div class="card ask" data-step="2"><small>A question for the room</small><q>When did your model last tell you it had stopped working?</q></div>
+      </div>
+      <div>
+        <div class="card who rise"><small>Who feels it</small><p>Market-making and risk desks that quote prices every second from short-term forecasts.</p></div>
+        <ul class="chain" data-step="1">
+          <li style="--c:var(--sky)"><b>A model is trained</b> on yesterday’s rules.</li>
+          <li style="--c:var(--sky)"><b>The market changes its rules</b>, with no warning.</li>
+          <li style="--c:var(--amber)"><b>Forecasts stay confident</b>, and are now wrong.</li>
+          <li style="--c:var(--red)"><b>The first alert</b> is often a loss.</li>
+        </ul>
+      </div>
+    </div>
+    <aside class="notes">[0:30] “A market maker quotes prices all day using forecasts of the next second. Markets change their rules without warning: news, volatility, thin books. A model trained earlier keeps making confident forecasts that are now wrong.”
+Press → once: the chain appears.
+Press → again: the question appears. Say it, then PAUSE for two seconds. Look at the judges.
+“Usually the answer is: when money was lost.”</aside>
+  </section>
+
+  <!-- ============ 3 · EVIDENCE ============ -->
+  <section class="slide s-evidence" data-short data-title="Evidence: what it costs">
+    <div class="glow" style="--x:85%;--y:12%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>02</b> · Evidence</span></div>
+    <div class="eyebrow rise">Evidence and cost</div>
+    <h2 class="metal rise">The cost shows up when markets change.</h2>
+    <div class="row">
+      <div class="card ev rise">
+        <div class="big metal"><span class="count" data-to="3.3" data-dec="1" data-pre="$" data-suf="B">$3.3B</span></div>
+        <h3>When models fail together</h3>
+        <p>In the March 2020 crash, risk-model failures would have raised capital requirements by $3.3 billion for nine large US banks.</p>
+        <div class="s">Federal Reserve staff note, July 2021</div>
+      </div>
+      <div class="card ev rise">
+        <div class="big metal"><span class="count" data-to="440" data-pre="$" data-suf="M">$440M</span></div>
+        <h3>Lost in 45 minutes</h3>
+        <p>Knight Capital, 2012: trading software kept running at full speed without adequate safeguards.</p>
+        <div class="s">SEC order, 2013 · Fortune, 2012</div>
+      </div>
+      <div class="card ev rise">
+        <div class="big sm metal">6 May 2010</div>
+        <h3>Real market makers pull back when unsure</h3>
+        <p>In the Flash Crash, many widened their spreads or withdrew. SureTick makes that instinct systematic.</p>
+        <div class="s">SEC and CFTC staff report · SIFMA</div>
+      </div>
+    </div>
+    <div class="card own blue-glow rise">
+      <div class="big metal"><span class="count" data-to="79" data-suf="%">79%</span></div>
+      <p><b>Our own measurement.</b> On recorded Bitcoin, a fixed model’s 90% promise held only 79% of the time. SureTick held 90%.</p>
+    </div>
+    <aside class="notes">[0:30] “In March 2020, risk models failed together: the Fed estimates it would have raised capital requirements by 3.3 billion dollars for nine large US banks. Knight Capital lost 440 million dollars in 45 minutes because a system kept running after it went wrong. And in 2010, real market makers pulled back when they were unsure. Pulling back is the right instinct. We make it systematic.”
+Be exact: the Fed number is for NINE banks and is a capital-requirement estimate. Knight was a software and controls failure, so say “kept running after it went wrong”, not “a bad forecast”.
+Last card is ours: 79% vs 90% on a real recorded Bitcoin evening.</aside>
+  </section>
+
+  <!-- ============ 4 · SOLUTION ============ -->
+  <section class="slide s-solution" data-short data-title="The solution">
+    <div class="glow" style="--x:76%;--y:50%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>03</b> · The solution</span></div>
+    <div class="left">
+      <div class="eyebrow rise">The solution</div>
+      <h2 class="metal rise">A forecast with an answer set and an alarm.</h2>
+      <div class="rows">
+        <div class="row3 rise"><div class="iconbox"><svg class="ic"><use href="#i-pulse"/></svg></div><p><b>Forecasts the next second:</b> down, flat or up, every 100 ms.</p></div>
+        <div class="row3 rise"><div class="iconbox"><svg class="ic"><use href="#i-shield"/></svg></div><p><b>An answer set that holds the truth 90% of the time.</b> One answer means confident; several mean “not sure”.</p></div>
+        <div class="row3 rise"><div class="iconbox"><svg class="ic"><use href="#i-bell"/></svg></div><p><b>Two alarms</b> watch the inputs and its own mistakes, and warn you when the market changes.</p></div>
+      </div>
+    </div>
+    <div class="win pop"><div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8000</span></div><img src="assets/home.webp" alt="The SureTick home screen"></div>
+    <aside class="notes">[0:25] “SureTick forecasts down, flat or up for the next second, every 100 milliseconds. Every forecast comes with an answer set that holds the truth 90% of the time. One answer means confident. Several answers mean: we are not sure, so we abstain.”
+“And two alarms watch the market and the model itself.”
+This is the real home screen. It is one command to run on any laptop.</aside>
+  </section>
+
+  <!-- ============ 5 · HOW ============ -->
+  <section class="slide s-how" data-short data-title="How it works">
+    <div class="glow" style="--x:50%;--y:90%;--c:rgba(52,211,153,.10)"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>04</b> · How it works</span></div>
+    <div class="eyebrow rise">How it works</div>
+    <h2 class="metal rise">Notice the change. Decide what it means. React only when it hurts.</h2>
+    <div class="flow">
+      <div class="card node rise"><small>1 · Input</small><h3>The order book</h3><p>Top 5 levels on Binance, every 100 ms. No account, no key.</p></div>
+      <div class="arrow rise"><svg viewBox="0 0 24 24"><use href="#i-arrow"/></svg></div>
+      <div class="card node rise"><small>2 · Forecast</small><h3>Down, flat or up</h3><p>With a 90% answer set. A confident call, or “not sure”.</p></div>
+      <div class="arrow rise"><svg viewBox="0 0 24 24"><use href="#i-arrow"/></svg></div>
+      <div class="card node blue-glow rise"><small>3 · Two alarms</small><h3>Watching the market and itself</h3>
+        <div class="alarms"><div><b>Inputs:</b> did the book’s shape change?</div><div><b>Errors:</b> is the model getting worse?</div></div></div>
+    </div>
+    <div class="outcomes">
+      <div class="card out" style="--c:var(--green)" data-step="1"><small>Harmless</small><h3>Inputs moved, errors did not</h3><p>Reweight the calibration. Keep the model. No retraining.</p></div>
+      <div class="card out" style="--c:var(--amber)" data-step="2"><small>Harmful</small><h3>Errors are rising</h3><p>Retrain on fresh data, or switch to a stored model if this regime has been seen before.</p></div>
+      <div class="card out" style="--c:var(--red)" data-step="3"><small>Not recoverable</small><h3>The model keeps failing</h3><p>The trust layer stands down, then tries a small correction.</p></div>
+    </div>
+    <div class="stat-line rise"><i class="dot" style="--c:var(--green)"></i>Noticed a harmful change in 14–18 s, in 100% of simulated runs</div>
+    <aside class="notes">[0:30] “Every 100 milliseconds we read the order book and forecast the next second. Two alarms watch: one watches the inputs, whether the book’s shape changed; the other watches our own mistakes.”
+Press → three times:
+1. “A change in the inputs alone is harmless. We reweight our calibration and keep the model. We do not retrain.”
+2. “Only a real rise in our own errors triggers retraining. And we keep past models, so when a regime returns we switch back in seconds instead of retraining for minutes.”
+3. “If the model keeps failing, the trust layer stands down.”
+Number to quote: a harmful change is noticed in 14–18 seconds in simulation.</aside>
+  </section>
+
+  <!-- ============ 6 · DEMO ============ -->
+  <section class="slide s-demo" data-short data-title="Live demo">
+    <div class="glow" style="--x:40%;--y:50%;--c:rgba(79,140,255,.14)"></div>
+    <div class="live-tag"><i class="livedot"></i>LIVE DEMO · BITCOIN ON BINANCE</div>
+    <div class="win pop">
+      <div class="bar"><i></i><i></i><i></i><span>127.0.0.1:8000/#live</span></div>
+      <div class="shot"><img src="assets/live-market.webp" alt="SureTick Live on Bitcoin">
+        <div class="badge" style="left:27.5%;top:42.2%">1</div><div class="badge" style="left:11.2%;top:63.5%">2</div><div class="badge" style="left:56.5%;top:31%">3</div>
+      </div>
+    </div>
+    <div class="side">
+      <div class="eyebrow rise">What to look at</div>
+      <h2 class="metal rise">Now, the real thing.</h2>
+      <div class="watch rise">
+        <div><b>1</b><span>The forecast for the next second, and a plain “Confident” or “Not sure”.</span></div>
+        <div><b>2</b><span>Coverage: how often the truth was in the answer set. The promise is 90%.</span></div>
+        <div><b>3</b><span>Each triangle is a forecast. Filled was right, hollow wrong, faded “not sure”.</span></div>
+      </div>
+      <button class="livebtn rise" data-demo="live"><i class="livedot"></i>Open the live app<kbd>D</kbd></button>
+    </div>
+    <div class="src">Screenshot: SureTick Live on Bitcoin after about 3 minutes (a short session; the live app shows the running numbers).</div>
+    <aside class="notes">[1:30] PRESS D (or click “Open the live app”). The real app opens over the slide. Click “Back to slides” or press Esc when finished.
+1. LIVE (40 s), Bitcoin: “This is Bitcoin on Binance right now.” Point at the forecast chips and “Not sure” / “Confident”. Point at Coverage near 90%. Point at “Top guess right” next to “Always flat scores…”: honest baseline.
+2. THE BANNER: if the amber banner is up: “It just noticed the live book no longer looks like the data it was trained on, reweighted itself, and the promise still holds. If its own mistakes rose, this turns red and it retrains.” (It appears about 40 s after Start; it is real.)
+3. REAL MARKET tab (20 s): “A fixed model’s promise sagged to 79% on recorded Bitcoin. Ours stayed at 90%.”
+4. SIMULATIONS tab “A harmful regime that comes, goes and returns” (20 s): “Regime memory: watch the blue line jump back when the market returns, while the others lag.”
+IF IT FAILS: no internet → skip Live, use Real market and Simulations (the data ships with the app). Laptop dies → button “Use online demo” (or the QR code on the last slide).
+DO NOT press Run on a simulation on stage: a new seed takes 15–30 seconds.</aside>
+  </section>
+
+  <!-- ============ 7 · BEFORE / AFTER ============ -->
+  <section class="slide s-ba" data-short data-title="Before and after">
+    <div class="glow" style="--x:75%;--y:40%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>05</b> · Before and after</span></div>
+    <div class="eyebrow rise">Same data. Same promise: 90%.</div>
+    <h2 class="metal rise">A fixed model drifts. SureTick holds.</h2>
+    <div class="ba">
+      <div class="card panel before rise">
+        <div class="lab"><small class="mute">Before</small></div><h3>A model that never updates</h3>
+        <div class="m"><div class="t"><span>Real Bitcoin evening, 80 minutes</span><b class="num">79%</b></div><div class="track"><i style="--w:79%;--k:0"></i></div></div>
+        <div class="m"><div class="t"><span>First 5 minutes after five real shocks</span><b class="num">79%</b></div><div class="track"><i style="--w:79%;--k:1"></i></div></div>
+        <div class="m"><div class="t"><span>Simulation: a harmful regime returns</span><b class="num">62%</b></div><div class="track"><i style="--w:62%;--k:2"></i></div></div>
+      </div>
+      <div class="card panel after blue-glow rise">
+        <div class="lab"><small class="blue">After</small></div><h3>SureTick</h3>
+        <div class="m"><div class="t"><span>Real Bitcoin evening, 80 minutes</span><b class="blue">90%</b></div><div class="track"><i style="--w:90%;--k:0"></i></div></div>
+        <div class="m"><div class="t"><span>First 5 minutes after five real shocks</span><b class="blue">90%</b></div><div class="track"><i style="--w:90%;--k:1"></i></div></div>
+        <div class="m"><div class="t"><span>Simulation: a harmful regime returns</span><b class="blue">89%</b></div><div class="track"><i style="--w:89%;--k:2"></i></div></div>
+      </div>
+    </div>
+    <div class="card cost rise"><i class="dot" style="--c:var(--amber);margin-top:14px"></i><p><b>The honest cost:</b> it says “not sure” more often (63% of the time against 28% on that evening), so it scores lower on our toy market-maker value. We would rather abstain than be confidently wrong.</p></div>
+    <div class="src">Coverage = how often the truth fell inside the answer set; amber tick = the 90% promise. README, “Real Bitcoin order books” (2 Dec 2026) and the five-window event study; 20-seed simulation.</div>
+    <aside class="notes">[0:30] “Same data, same promise of 90%. A fixed model drifts: on a real recorded Bitcoin evening its promise held 79% of the time, and 79% again in the five minutes after five real shocks. In a simulation where a harmful regime returns it fell to 62%. SureTick held 90%, 90% and 89%.”
+“The honest cost: we say ‘not sure’ more often, 63% of the time against 28% on that evening, so on our toy market-maker score we earn less. We would rather abstain than be confidently wrong.”
+Judges reward that you volunteer the cost. Do not hide it.
+Caution: the shock-window interval is wide (0.79, range 0.69–0.89), five windows only. Say “five real shock windows”, not “always”.</aside>
+  </section>
+
+  <!-- ============ 8 · PROOF ============ -->
+  <section class="slide s-proof" data-title="Proof and honest limits">
+    <div class="glow" style="--x:20%;--y:20%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>06</b> · Proof</span></div>
+    <div class="eyebrow rise">Evaluation</div>
+    <h2 class="metal rise">Honest numbers. Measured, not claimed.</h2>
+    <div class="proof">
+      <div class="tiles">
+        <div class="card tile rise"><div class="big metal">20 × 5</div><p>seeds × simulated scenarios, with 95% confidence intervals</p></div>
+        <div class="card tile rise"><div class="big metal"><span class="count" data-to="89.9" data-dec="1" data-suf="%">89.9%</span></div><p>live coverage over a 26-minute Bitcoin session, 7,680 forecasts. Promise: 90%</p></div>
+        <div class="card tile rise"><div class="big metal">72–77%</div><p>up vs down when the price moved, on all six markets (held-out)</p></div>
+        <div class="card tile rise"><div class="big metal">≈ 0.5 ms</div><p>per live forecast (16 µs in a tight loop; the budget is 1 ms)</p></div>
+        <div class="card tile rise"><div class="big metal"><span class="count" data-to="219">219</span></div><p>automated tests, on Linux, macOS and Windows</p></div>
+        <div class="card tile rise"><div class="big metal"><span class="count" data-to="9">9</span></div><p>systems the install is checked on after every release</p></div>
+      </div>
+      <div class="no rise"><h3>What we do not claim</h3>
+        <ul><li><b>85% accuracy.</b> Three-way accuracy on Bitcoin is 51–57%, and it beats “always flat” only on Bitcoin and Ether.</li>
+        <li>That the market-maker score is profit. It is a measuring stick.</li>
+        <li>That regime memory helps when a regime never returns.</li></ul></div>
+    </div>
+    <div class="src">README results tables · scripts/check_accuracy.py (15 Dec 2026) · 26-minute live session, 4 Dec 2026 · benchmark in results/benchmark</div>
+    <aside class="notes">[0:25] “Everything here is measured. Twenty random seeds across five simulated scenarios with confidence intervals. A 26-minute live Bitcoin session checked 7,680 forecasts and held 89.9% coverage against a 90% promise. On all six coins, up-versus-down accuracy when the price moved is 72 to 77 percent. About half a millisecond per live forecast. 219 tests, and the install is re-checked on nine systems after every release.”
+“And what we do not claim: 85% accuracy. One-second direction is close to a coin flip, so we abstain. Our top guess beats ‘always flat’ only on Bitcoin and Ether; on the other coins the value is in the answer sets and the confident calls.”
+This slide wins the 15% evaluation-rigor score. Slow down on the right-hand box.</aside>
+  </section>
+
+  <!-- ============ 9 · USP ============ -->
+  <section class="slide s-usp" data-title="What is different">
+    <div class="glow" style="--x:50%;--y:10%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>07</b> · What is different</span></div>
+    <div class="eyebrow rise">Why it stands out</div>
+    <h2 class="metal rise">Four things that set it apart.</h2>
+    <div class="usp">
+      <div class="card u rise"><span class="num">01</span><div class="iconbox"><svg class="ic"><use href="#i-split"/></svg></div><h3>Harmless or harmful?</h3><p>We retrain only when our own errors rise, not on every alarm.</p><div class="proof-line">About 2 in 3 input alarms were harmless in our benchmark</div></div>
+      <div class="card u rise"><span class="num">02</span><div class="iconbox"><svg class="ic"><use href="#i-layers"/></svg></div><h3>Regime memory</h3><p>We keep past models. When a regime returns, we switch back in seconds.</p><div class="proof-line">Seconds, not minutes of retraining</div></div>
+      <div class="card u rise"><span class="num">03</span><div class="iconbox"><svg class="ic"><use href="#i-wrap"/></svg></div><h3>A trust layer for any model</h3><p>It wraps a firm’s own forecaster: act, hold or stand down. Nothing is replaced.</p><div class="proof-line">suretick trust forecasts.csv</div></div>
+      <div class="card u rise"><span class="num">04</span><div class="iconbox"><svg class="ic"><use href="#i-term"/></svg></div><h3>One command, live</h3><p>Six live markets, recorded days, and your own order book. It warns you when the market changes.</p><div class="proof-line">pip install suretick</div></div>
+    </div>
+    <div class="strip rise"><small>What you see when the market changes: the live warning banner</small><div class="crop"><img src="assets/live-banner.webp" alt="The amber market-change warning banner in SureTick Live"></div></div>
+    <aside class="notes">[0:25] “Four things are different.
+One: we tell harmless changes from harmful ones. In our benchmark about two in three input alarms were harmless, so we do not retrain on them.
+Two: regime memory. We keep past models, so when a regime returns we switch back in seconds.
+Three: the trust layer wraps any forecasting model. A firm keeps its own model; we tell it when to act, hold or stand down.
+Four: it installs with one command, runs live on six markets, and warns you when the market changes. This is the warning banner.”</aside>
+  </section>
+
+  <!-- ============ 10 · BUILT / NEXT ============ -->
+  <section class="slide s-bn" data-title="Built today, and what comes next">
+    <div class="glow" style="--x:25%;--y:60%;--c:rgba(52,211,153,.10)"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>08</b> · Built and next</span></div>
+    <div class="eyebrow rise">Where we are</div>
+    <h2 class="metal rise">What works today. What we build next.</h2>
+    <div class="bn">
+      <div class="card done rise"><h3><span class="chip" style="--c:var(--green)"><i class="dot" style="--c:var(--green)"></i>Built today</span></h3>
+        <ul>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>Live engine on six Binance markets</span></li>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>90% answer sets and “not sure”</span></li>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>Two alarms and regime memory</span></li>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>Market-change warning banner</span></li>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>Simulations, real replays, your own book</span></li>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>Trust layer for any forecaster</span></li>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>Audit log, webhook, Prometheus metrics</span></li>
+          <li><span class="mk"><svg viewBox="0 0 24 24"><use href="#i-check"/></svg></span><span>One-command install, checked on 9 systems</span></li>
+          </ul></div>
+      <div class="card next rise"><h3><span class="chip" style="--c:var(--amber)"><i class="dot" style="--c:var(--amber)"></i>Next, not built yet</span></h3>
+        <ul>
+          <li><span class="mk"></span><span>Trade-flow features<small>needs the trades stream, not only the book</small></span></li>
+          <li><span class="mk"></span><span>Per-class calibration<small>a 90% promise for each of down, flat and up</small></span></li>
+          <li><span class="mk"></span><span>A fee- and queue-aware simulator<small>a real profit measure instead of a toy score</small></span></li>
+          <li><span class="mk"></span><span>A deep-model baseline to compare against</span></li>
+          <li><span class="mk"></span><span>Public benchmark runs on shared datasets</span></li>
+          <li><span class="mk"></span><span>Longer training for BNB, XRP and DOGE<small>they learned from 40 to 185 minutes</small></span></li>
+          <li><span class="mk"></span><span>The trust layer running inside Live mode</span></li>
+        </ul></div>
+    </div>
+    <aside class="notes">[0:20] “Left is what works today, and you have just seen most of it. Right is what we have not built yet, and will build after the hackathon: trade-flow features, per-class calibration, a fee- and queue-aware simulator so we can talk about real profit, a deep-model baseline, public benchmarks, longer training for the three newest coins, and the trust layer running inside Live mode.”
+Being clear about what is NOT built is part of technical soundness and team readiness.</aside>
+  </section>
+
+  <!-- ============ 11 · CLOSE ============ -->
+  <section class="slide s-close" data-short data-title="Try it">
+    <div class="glow" style="--x:80%;--y:40%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>09</b> · Try it</span></div>
+    <div class="eyebrow rise">Open source · MIT</div>
+    <h2 class="metal rise">Try it with one command.</h2>
+    <div class="close-grid">
+      <div>
+        <div class="card cmd rise"><small>macOS and Linux: Terminal commands</small><pre>python3 -m venv suretick-env
+suretick-env/bin/pip install -U suretick
+suretick-env/bin/suretick serve</pre></div>
+        <div class="card cmd rise"><small>Windows: PowerShell commands</small><pre>cd $HOME
+py -3 -m venv suretick-env
+suretick-env\Scripts\pip install -U suretick
+suretick-env\Scripts\suretick serve</pre></div>
+      </div>
+      <div class="qrs rise">
+        <div class="qr"><div class="tile-qr"><img src="assets/qr-demo.svg" alt="QR code for the online demo"></div><b>Online demo</b><span>codingcrux0.github.io/<wbr>conformal-prediction-lob</span></div>
+        <div class="qr"><div class="tile-qr"><img src="assets/qr-github.svg" alt="QR code for the GitHub repository"></div><b>The code</b><span>github.com/codingcrux0/<wbr>conformal-prediction-lob</span></div>
+      </div>
+    </div>
+    <div class="thanks rise">
+      <div class="who2"><div><b>Aditya Rai</b>forecaster, app, story</div><div><b>Sarvesh Shrirao</b>data, real-data pipeline</div><div><b>Rushank Bhoir</b>monitors, conformal layer, evaluation</div></div>
+      <div class="big metal">Questions?</div>
+    </div>
+    <aside class="notes">[0:15] “It is open source, it installs with one command, it runs live, and you can upload your own order book. The QR code opens the online demo. Thank you. We would love your questions.”
+Press → to continue into the appendix (the 90% promise explained, no-look-ahead and speed, our limits, and the questions we expect), or G to jump to any slide.
+If asked “who did what”: Aditya: forecaster, app, story. Sarvesh: data collection and the real-data pipeline. Rushank: monitors, conformal layer, evaluation.</aside>
+  </section>
+
+  <!-- ============ APPENDIX ============ -->
+  <section class="slide s-app" data-title="Appendix: how the 90% promise works">
+    <div class="glow" style="--x:80%;--y:20%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>A1</b> · Appendix</span></div>
+    <div class="eyebrow rise">Appendix</div>
+    <h2 class="metal rise">How the 90% promise works.</h2>
+    <div class="steps4">
+      <div class="card rise"><div class="n">1</div><h3>Hold back</h3><p>Keep recent past forecasts the model never trained on.</p></div>
+      <div class="card rise"><div class="n">2</div><h3>Score them</h3><p>Measure how wrong the model was on each outcome.</p></div>
+      <div class="card rise"><div class="n">3</div><h3>Draw the line</h3><p>Find the score that 90% of past outcomes fall under.</p></div>
+      <div class="card rise"><div class="n">4</div><h3>Build the set</h3><p>Every outcome under the line joins the answer set: one answer, or several.</p></div>
+    </div>
+    <div class="card note blue-glow rise"><p>The promise is a long-run average, and adaptive conformal inference keeps it even when the data shift. It is not a promise for every short window, so we chart rolling coverage and report it per phase.</p></div>
+    <aside class="notes">If a judge asks “is 90% guaranteed?”: on average over time, yes, even when the data shift. Not inside every short window, which is why we chart it rolling.</aside>
+  </section>
+
+  <section class="slide s-app" data-title="Appendix: no look-ahead, and speed">
+    <div class="glow" style="--x:20%;--y:70%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>A2</b> · Appendix</span></div>
+    <div class="eyebrow rise">Appendix</div>
+    <h2 class="metal rise">No look-ahead, and fast enough.</h2>
+    <div class="two">
+      <div class="card rise"><h3>No look-ahead, by construction</h3><ul>
+        <li>Labels reach every learner only after they mature, one second later.</li>
+        <li>Training and calibration windows are separated by an embargo.</li>
+        <li>Refits use matured labels only.</li>
+        <li>Tests enforce all three, including for Live mode.</li></ul></div>
+      <div class="card rise"><h3>Speed</h3><ul>
+        <li>Snapshot to forecast (features, model, answer set): median about 16 µs in a tight loop.</li>
+        <li>About 0.5 ms per snapshot in the live app, at the feed’s 100 ms pace.</li>
+        <li>The monitors run off the hot path: a KS check about 1.4 ms.</li>
+        <li>Retraining runs in a background thread.</li></ul></div>
+    </div>
+    <div class="src">README, “Why textbook tests fail here” and latency tables · scripts/bench_latency.py</div>
+    <aside class="notes">“How do you know you are not cheating with future data?” Labels reach every learner only after they mature; training and calibration are separated by an embargo; refits only use matured labels. There are tests for all three, including one for live mode.
+“How fast is it?” About 16 microseconds median in a tight loop on one core; about half a millisecond in the live app, because the feed delivers one snapshot every 100 ms. Some firms quote 10 to 20 microseconds: that is compiled code on a pinned core, and ours is Python.</aside>
+  </section>
+
+  <section class="slide s-app" data-title="Appendix: the limits we state ourselves">
+    <div class="glow" style="--x:75%;--y:75%;--c:rgba(251,122,77,.10)"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>A3</b> · Appendix</span></div>
+    <div class="eyebrow rise">Appendix</div>
+    <h2 class="metal rise">The limits we state ourselves.</h2>
+    <div class="two">
+      <div class="card rise"><h3>Limits of the evidence</h3><ul>
+        <li>Real-data results cover a handful of windows: five shock windows and one calm evening.</li>
+        <li>Live checks are short sessions. A longer run is the real test.</li>
+        <li>Three-way accuracy beats “always flat” only on Bitcoin and Ether.</li>
+        <li>The market-maker value is a toy score, not a profit claim.</li></ul></div>
+      <div class="card rise"><h3>Limits of the method</h3><ul>
+        <li>Regime memory only helps when a regime returns.</li>
+        <li>Detection takes about 14–30 s: the price of few false alarms.</li>
+        <li>The 90% promise is a long-run average, not guaranteed in every short window.</li>
+        <li>The trust layer is not yet wired into Live mode.</li></ul></div>
+    </div>
+    <aside class="notes">“What are the weaknesses?” Regime memory only helps when regimes return; after a one-time shift, retraining on Page-Hinkley alarms matches our accuracy and we win on calibration. Detection takes about 14 to 30 seconds, the price of cutting false alarms to about one an hour. Real-data results cover a handful of windows so far.</aside>
+  </section>
+
+  <section class="slide s-app" data-title="Appendix: questions we expect">
+    <div class="glow" style="--x:30%;--y:30%"></div><div class="frame"><i></i><i></i><i></i><i></i></div>
+    <div class="hdr"><span class="brand"><svg><use href="#logo"/></svg>SureTick</span><span class="tag"><b>A4</b> · Appendix</span></div>
+    <div class="eyebrow rise">Appendix</div>
+    <h2 class="metal rise">Questions we expect.</h2>
+    <div class="qa">
+      <div class="card rise"><h3>Why is accuracy not 80%?</h3><p>Bitcoin’s price does not move in about half of all seconds. Three-way accuracy is 51–57% (always “flat” scores 48%); up vs down when it moved is 71–73%. When SureTick commits to one answer it reaches the accuracy it promises (65%, and 80% on the calm window).</p></div>
+      <div class="card rise"><h3>Why not retrain on every alarm?</h3><p>About two in three input alarms were harmless, and a retrain on a few minutes of data is often worse than the old model. We adopt a new model only if it beats the old one on fresh data.</p></div>
+      <div class="card rise"><h3>Couldn’t a firm build this?</h3><p>Parts of it, and our layer wraps the firm’s own model. The hard parts: a known false-alarm rate on autocorrelated data, a correction adopted only after it beats the raw model on unseen rows, and no leakage.</p></div>
+      <div class="card rise"><h3>What does the value score mean?</h3><p>If we are confident the price will rise, a market maker should pull its sell quote. The score adds up the move avoided minus the spread given up, in ticks. A measuring stick, not a profit claim.</p></div>
+    </div>
+    <aside class="notes">Answer short, then stop. If a judge wants numbers: the README results tables (20 seeds, 95% intervals) and results/benchmark/summary.md.</aside>
+  </section>
+
+  <div id="hud"><span id="bar"></span></div>
+  <div id="cnt"></div>
+</div><!-- /deck -->
+</div><!-- /host -->
+
+<div class="navzone l" aria-hidden="true"></div><div class="navzone r" aria-hidden="true"></div>
+<div id="hint"><kbd>←</kbd><kbd>→</kbd> slides <kbd>D</kbd> live demo <kbd>N</kbd> notes <kbd>P</kbd> presenter window <kbd>S</kbd> 3-minute cut <kbd>G</kbd> jump <kbd>F</kbd> fullscreen</div>
+
+<div id="notes" hidden><h4 id="notesTitle">Notes</h4><div id="notesBody"></div></div>
+
+<div id="jump" hidden><div class="box"><h4>Jump to a slide</h4><div id="jumpList"></div>
+  <div class="kbds"><kbd>←</kbd><kbd>→</kbd> navigate · <kbd>D</kbd> live demo · <kbd>N</kbd> notes · <kbd>P</kbd> presenter window · <kbd>S</kbd> 3-minute cut · <kbd>F</kbd> fullscreen · <kbd>Esc</kbd> close<br><button id="jumpClose" style="width:auto;display:inline-block;margin-top:8px;background:#23252d">Close</button></div></div></div>
+
+<div id="demo" hidden>
+  <div class="dbar">
+    <button class="back" id="demoBack">← Back to slides (Esc)</button>
+    <button data-demo="live">Live</button><button data-demo="real">Real market</button><button data-demo="sim/recurring">Simulations</button><button data-demo="how">How it works</button>
+    <span class="sp"></span>
+    <input id="demoUrl" aria-label="Address of the running app" spellcheck="false"><button id="demoGo">Go</button><button id="demoHosted">Use the online demo</button>
+  </div>
+  <iframe id="demoFrame" title="The SureTick app" allow="fullscreen; clipboard-write"></iframe>
+  <div id="demoOff" hidden><div class="box"><h3>The app is not running on this computer yet.</h3>
+    <p>Start it in a terminal, leave the window open, then press <b>Go</b>.</p>
+    <p><b>macOS and Linux (Terminal commands):</b></p><pre>suretick-env/bin/suretick serve</pre>
+    <p><b>Windows (PowerShell commands):</b></p><pre>cd $HOME
+suretick-env\Scripts\suretick serve</pre>
+    <p>No internet or no app? The online demo has the simulations and recorded markets (no Live).</p>
+    <button onclick="document.getElementById('demoHosted').click()">Use the online demo</button></div></div>
+</div>
+
+<div class="pv">
+  <div class="top"><div class="time" id="pvTime">00:00</div><div class="ctl"><button id="pvPrev">← Back</button><button id="pvNextBtn">Next →</button><button id="pvReset">Reset timer</button></div></div>
+  <div><h4>Slide</h4><div class="txt" id="pvStep"></div></div>
+  <div><h4>Say this</h4><div class="txt" id="pvNotes"></div></div>
+  <div class="nx" id="pvNext"></div>
+</div>
+
+<script src="deck.js"></script>
+</body>
+</html>
