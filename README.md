@@ -372,7 +372,7 @@ src/suretick/live.py live mode (LiveEngine + the Binance stream); live_models/ h
 src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mode
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
-tests/             tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            153 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 
