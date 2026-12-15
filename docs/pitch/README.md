@@ -1,59 +1,64 @@
-# SureTick pitch deck
+# SureTick pitch deck (PowerPoint)
 
-15 slides: 11 for the pitch and 4 of appendix for questions. Black, white and brushed metal; one 1920×1080 canvas that
-scales to any screen. Open `index.html` in Chrome, Edge or Safari (double-click; no install, no internet needed).
-`SureTick-pitch.pdf` is the same deck as a backup (print version, every part shown).
+**`SureTick-pitch.pptx`** is the deck: 14 slides for the pitch plus 3 appendix slides for questions, built inside the
+"Black White and Metallic Modern Pitch Deck" template (its chrome ribbons, black circle icons, League Spartan headings
+and Open Sauce text). Every slide has **speaker notes**, **entrance animations** and a **slide transition**. Open it in
+PowerPoint (Windows or Mac) and present with Slide Show. `SureTick-pitch.pdf` is a static backup (no animations).
 
-## Keys
+## What is in it
 
-| Key | What it does |
-|---|---|
-| → or Space | next (on slides 2 and 5 it first reveals the next part) |
-| ← | back |
-| **D** | **open the live app over the slide** (the real SureTick; Esc or "Back to slides" returns) |
-| **P** | open the presenter window (notes, timer, next slide) on the other screen |
-| N | notes at the bottom of this window (for rehearsing) |
-| **S** | 3-minute version: 8 slides. Press again for the full deck |
-| G | jump to any slide |
-| F | full screen |
-
-`index.html#6` opens a slide directly. `?steps=all` shows every step at once.
-
-## The plan (about 5 minutes; S for 3)
-
-| # | Slide | Time |
+| # | Slide | Animation style |
 |---|---|---|
-| 1 | Title | 0:10 |
-| 2 | The problem and the user, and the question for the room | 0:30 |
-| 3 | Evidence: what it costs (sourced) | 0:30 |
-| 4 | The solution (the home screen) | 0:25 |
-| 5 | How it works | 0:30 |
-| 6 | **Live demo** (press D) | 1:30 |
-| 7 | Before and after | 0:30 |
-| 8 | Proof, and what we do not claim | 0:25 |
-| 9 | What is different | 0:25 |
-| 10 | Built today, and what comes next | 0:20 |
-| 11 | Try it (commands for macOS/Linux Terminal and Windows PowerShell, QR codes) | 0:15 |
+| 1 | SureTick (title) | ribbon fades in, title wipes in, logo zooms |
+| 2 | The problem and the user | **click** reveals the four steps one by one |
+| 3 | The question for the room | the question wipes in over the ribbon |
+| 4 | The cost shows up when markets change (Fed, Knight Capital, 2010, our own 79%) | numbers zoom in, text floats up |
+| 5 | The solution (the real home and live screens) | photos fade in |
+| 6 | How it works | **three clicks**: forecast, two alarms, react |
+| 7 | **Live demo**: screenshot with numbered call-outs and four buttons that open the running app | badges zoom in |
+| 8 | Before and after (79% vs 90%, 62% vs 89%) and the honest cost | bars wipe in |
+| 9 | Honest numbers, and what we do not claim | panel wipes in |
+| 10 | What is different (three clicks) and the live warning banner | |
+| 11 | What works today, what comes next (the roadmap road) | the road draws itself |
+| 12 | The team | orbit rings fade in, avatars zoom in |
+| 13 | Try it: commands for macOS/Linux Terminal and Windows PowerShell, QR codes | |
+| 14 | Thank you, questions | |
+| A1-A3 | How the 90% promise works; no look-ahead, speed and limits; questions we expect | |
 
-Every slide carries its script in the notes (press N, or P for the presenter window).
+Transitions: fade, push, wipe, "fade through black" and, in PowerPoint 2010 or newer, Reveal and Ripple on a few slides
+(older programs fall back to a fade).
 
-## Before you go on stage
+## Presenting
 
-1. Laptop plugged in, Wi-Fi on, notifications off. Open `index.html` and press F.
-2. In a terminal run `suretick serve` and leave it. Open the **Live** tab in the app, press Start on Bitcoin at least 10
-   minutes before your slot, then go back to the deck. (On slide 6, D opens `http://127.0.0.1:8000/`; if the app is on
-   another port, type it in the box at the top of the demo screen and press Go.)
-3. Press P, drag the presenter window to your laptop screen and the deck to the projector.
-4. If the laptop or Wi-Fi fails: the "Use the online demo" button (no Live), the QR code on the last slide, or the PDF.
+* **3-minute slot:** Slide Show, Custom Slide Show, **3-minute version** (8 slides: title, problem, question, cost,
+  how it works, demo, before and after, thank you).
+* **Notes:** each slide's script is in the Notes pane; use Presenter View (Slide Show, Presenter View) to see them with a timer.
+* **Live demo:** on slide 7 click **OPEN THE LIVE APP** (opens `http://127.0.0.1:8000/#live`). Run `suretick serve`
+  first, press Start on Bitcoin at least 10 minutes before your slot, and switch back with Alt+Tab (Cmd+Tab on a Mac).
+  If your app is on another port, right-click a button, Edit Link. **ONLINE DEMO** opens the hosted site (no Live).
+* The slide-5 and slide-7 screenshots, the QR codes and the buttons are all clickable in a slide show.
+
+## Fonts
+
+The template's fonts, **League Spartan** and **Open Sauce**, are embedded in the file, so PowerPoint on Windows and
+Mac shows them correctly. Keynote, Google Slides and LibreOffice ignore embedded fonts: install the two files in
+`fonts/` (both are under the SIL Open Font License) before opening the deck there. The embedded set has no `→`, `µ` or `≈`
+glyphs, so the deck avoids them.
 
 ## Where every number comes from
 
-All of it is in the repo: the README results tables, `docs/DEMO.md` and `results/`. The evidence on slide 3 is from the
-Federal Reserve (FEDS note, July 2021), the SEC (2013) and Fortune (2012), and the SEC/CFTC staff report on 6 May 2010.
-Do not add a number to a slide without a source. The screenshots were taken from SureTick 0.5.16 on 15 Dec 2026.
+The README results tables, `docs/DEMO.md` and `results/`. The evidence on slide 4 is from the Federal Reserve (FEDS note,
+July 2021), the SEC (2013) and Fortune (2012), and the SEC/CFTC staff report on 6 May 2010. The screenshots are from
+SureTick 0.5.16 on 15 Dec 2026. Do not add a number to a slide without a source.
 
-## Changing it
+## Before you go on stage
 
-Plain files: `index.html` (the slides and notes), `deck.css` (the look), `deck.js` (the behaviour), `assets/` and
-`fonts/` (Syne for headlines, Inter and JetBrains Mono for text). To remake the PDF, open `index.html?steps=all` in
-Chrome and print to PDF at the page size it asks for with "Background graphics" on.
+1. Laptop plugged in, Wi-Fi on, notifications off. Open the deck, check Presenter View on the right screen.
+2. `suretick serve` running; Live started on Bitcoin 10 minutes earlier.
+3. Click through once, to make sure every animation and button works on that laptop.
+4. Backup: the PDF, the ONLINE DEMO button, or the QR code on slide 13.
+
+## Also here
+
+`interactive-html/` is the earlier all-black web version of the deck (opens the running app over the demo slide with
+one key, presenter window, 3-minute mode). It does not use the template.

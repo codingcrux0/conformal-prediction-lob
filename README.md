@@ -447,13 +447,13 @@ src/suretick/retrain.py  the rule that decides whether a retrained model replace
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners, check_install.py (the install test)
 tests/            219 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
-docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), pitch/ (the pitch deck), TEAM.md
+docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), pitch/ (the PowerPoint pitch deck), TEAM.md
 ```
 
 * [`docs/LEARN.md`](docs/LEARN.md): a beginner's guide to every idea, file by file.
 * [`docs/TRUST.md`](docs/TRUST.md): the trust layer, how to use it with your own model, and its evidence and limits.
 * [`docs/DEMO.md`](docs/DEMO.md): the 3-minute demo, the backup plan and judges' questions.
-* [`docs/pitch/`](docs/pitch/README.md): the pitch deck (open `index.html`; PDF backup included), with speaker notes and a key that opens the live app over the demo slide.
+* [`docs/pitch/`](docs/pitch/README.md): the PowerPoint pitch deck (`SureTick-pitch.pptx`, built in the owner's template, with animations, transitions, speaker notes and a button that opens the live app; PDF backup included).
 * [`CONTEXT.md`](CONTEXT.md): project rules, decisions and current state.
 
 ## Feedback and contributing

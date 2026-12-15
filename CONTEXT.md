@@ -413,3 +413,14 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   and gradient text (they render as grey boxes in some PDF viewers). Headline font is Syne at weight 700: at 800 it is too
   wide for the layouts. Not used: the Canva and Envato links (they need a login and cannot be fetched), so the style is
   the owner's reference described in words (black, white, metallic, modern) rather than a copy of the template.
+- **Pitch deck, second version (15 Dec): PowerPoint in the owner's Canva template.** The first deck (`docs/pitch/interactive-html/`)
+  was an all-black web page and did not use the template the owner had given (the links could not be fetched, and the
+  owner then attached the .pptx). `docs/pitch/SureTick-pitch.pptx` is now the main deck: the template file is the starting
+  point (master, ribbons, circle icons, embedded League Spartan and Open Sauce), 14 pitch slides plus 3 appendix, our
+  real screenshots swapped into the photo slots, speaker notes on every slide, entrance animations (fade, float, zoom,
+  wipe; click groups on slides 2, 6 and 10) and transitions (fade, push, wipe, black fade; Reveal and Ripple with a fade
+  fallback), a "3-minute version" custom show, and clickable buttons on the demo slide that open the running app.
+  Built with python-pptx and raw XML (the build scripts were temporary and are not kept). Checked: file re-opens, no duplicate
+  shape ids, every animation target exists, node ids in order, 17 renders compared by eye in LibreOffice (which does not
+  play animations). **Not tested in PowerPoint itself** (not available here): open it once, click through, and tell me
+  if PowerPoint asks to repair it or an animation misbehaves. The embedded fonts lack `→ µ ≈`, so the deck avoids them.
