@@ -227,7 +227,7 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   statistics list are built once and only change text. Cards on the live page have no backdrop blur (a blur over
   content that changes every second flickers). Headless Chrome showed no blank frames either before or after,
   so this was checked by DOM changes (zero node changes per tick) rather than by eye.
-* **Speed, accuracy and Real market refresh (15 Dec, 0.5.5)**:
+* **Speed, accuracy and Real market refresh (15 Dec, 0.5.5 and 0.5.6)**:
   - Latency. `Booster.predict` costs ~40 µs per call whatever the model size; `models.RowPredictor` calls LightGBM's
     single-row C interface (~4-5 µs, same numbers, falls back to `Booster.predict` if the call is missing).
     `OnlineFeatures` uses running sums (11.8 -> 6.7 µs), `DensityRatio.row` replaces the sklearn pipeline per row,
@@ -245,6 +245,9 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   - Real market page: newest clean windows (2 sudden moves, 2 calm stretches, all 14 Dec) from
     `scripts/build_real_demo.py`; the scheduled releases (4, 9, 10 Dec) were skipped by the gap rule because the
     laptop slept while recording.
+  - Pacing matters: replayed back-to-back the engine needs 21 µs per forecast, paced at the live 100 ms it needs
+    ~460 µs on this laptop (cold caches after each sleep; spinning 30 ms of each 100 only reached 135 µs). The
+    16 µs figure is the benchmark loop, the Live page shows the live one, and the docs say both.
   - BNB, XRP and DOGE used to wait ~14 minutes ("learned from the stream"); they now ship models trained on a
     45-minute recording made on 15 Dec.
 * **Stale servers cause "disappearing graphs" (14 Dec, 0.5.4)**: a `suretick serve` left running keeps the Python

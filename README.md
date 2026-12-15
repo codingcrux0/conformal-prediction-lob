@@ -130,7 +130,7 @@ order book ─► features ─► LightGBM ─► conformal answer set ─► fo
 | **Regime memory.** A bank of past models and instant switching. | A returning regime is fixed in seconds instead of minutes (the delay of retraining on fresh labels). |
 | **Thresholds that respect the data.** Alarm limits come from the data's own autocorrelation and from how uncertain the error baseline is. | A textbook KS test fires on 97% of checks in a calm market. Ours: about one false error alarm per hour. |
 | **A market-maker score.** Forecast quality as adverse-selection ticks. | Turns "accuracy" into the quantity a trading desk cares about. |
-| **Live, with the same guarantees.** The full system on a real exchange feed. Features, model and conformal set take 0.016 ms (median) and 0.026 ms (P99) on a quiet machine; the whole live step, monitors included, about 0.3 ms alone and up to about 1 ms on a busy laptop, against a 100 ms feed interval. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
+| **Live, with the same guarantees.** The full system on a real exchange feed. Features, model and conformal set take 0.016 ms (median) and 0.026 ms (P99) in the benchmark loop on a quiet machine. In the live app, which wakes every 100 ms, a laptop's CPU caches go cold between snapshots and the same work takes about 0.4 ms (the Live page shows the real number); the whole step with the drift checks averages about 0.5 ms, against a 100 ms feed interval. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
 | **A trust layer for any model.** `TrustLayer` turns any forecaster's probabilities into *act*, *hold* or *stand down*, notices when the model has broken, and tries a small, tested correction instead of waiting for a full retrain (details: [`docs/TRUST.md`](docs/TRUST.md)). | A desk can keep its own model and still get the safety net. A model that is never updated lost 0.98 ticks per step after a rules change when acted on blindly; with the layer it earned +0.22. |
 | **No leakage by construction.** Labels reach every learner only after they settle; splits are purged with an embargo. | Prevents the silent look-ahead bugs that fake most backtests. Tests enforce it, live mode included. |
 
@@ -293,6 +293,10 @@ Order book features are autocorrelated, so tests that assume independent rows ar
 | **Total** | **0.016 ms** | **0.026 ms** (budget: 1 ms) |
 | Trust layer: `decide` (each forecast) | 0.016 ms | 0.078 ms |
 | Trust layer: `observe` (each label) | 0.019 ms | 0.288 ms |
+
+Those are back-to-back runs. Fed at the live rate of one snapshot per 100 ms, the same code took 0.46 ms
+at the median on the same laptop (checked by pacing a replay at 100 ms), because the core idles and its caches
+cool between snapshots; busy-waiting 30 ms of every 100 only got that down to 0.14 ms.
 
 The monitors run off the hot path: a KS check takes 1.4 ms and a domain-classifier check
 3.4 ms. Retraining runs in a background thread in live mode. The trust layer starts in 0.8 s
