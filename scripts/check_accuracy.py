@@ -32,7 +32,7 @@ STEPS_PER_MIN = 600
 def stretches(book: pd.DataFrame, min_rows: int) -> list[tuple[int, int]]:
     gap = book["gap"].to_numpy(dtype=bool)
     edges = np.r_[-1, np.flatnonzero(gap), len(book)]
-    return [(a + 1, b) for a, b in zip(edges[:-1], edges[1:], strict=True) if b - a - 1 >= min_rows]
+    return [(a + 1, b) for a, b in zip(edges[:-1], edges[1:]) if b - a - 1 >= min_rows]
 
 
 def main() -> None:

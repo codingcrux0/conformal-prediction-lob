@@ -238,7 +238,7 @@ def build_demo(out_dir: Path = DATA_DIR, seed: int = 0, jobs: int = 5) -> list[P
     with ProcessPoolExecutor(max_workers=jobs) as pool:
         payloads = list(pool.map(build_payload, names, [seed] * len(names)))
     paths = []
-    for name, payload in zip(names, payloads, strict=True):
+    for name, payload in zip(names, payloads):
         path = out_dir / f"{name}_seed{seed}.json"
         path.write_text(json.dumps(payload, separators=(",", ":")))
         paths.append(path)

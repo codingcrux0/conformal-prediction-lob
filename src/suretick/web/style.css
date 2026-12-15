@@ -1205,6 +1205,7 @@ body.hero-ready .hero-stagger {
 }
 .home-install > div { display: grid; flex: 1; min-width: 220px; }
 .home-install span { font-size: 13.5px; color: var(--muted); }
+#installCmd { white-space: pre; line-height: 1.5; max-width: 100%; overflow-x: auto; }
 .home-install code { font-size: 13.5px; padding: 7px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .copy-btn {
   font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 14px; border-radius: 10px; cursor: pointer;

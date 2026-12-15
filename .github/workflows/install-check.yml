@@ -1,0 +1,33 @@
+name: Install check
+# Install SureTick from PyPI exactly as the README says, on every system a visitor might use, then open the
+# app and run a simulation (scripts/check_install.py). Runs after each release (release.yml calls it), once
+# a week (a new release of numpy, scikit-learn or LightGBM can break a working install), and on demand.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      spec:
+        description: "what to install, e.g. suretick==0.5.12 (blank: the newest on PyPI)"
+        type: string
+        default: "suretick"
+jobs:
+  install:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.9", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - if: runner.os == 'macOS'
+        run: brew install libomp  # LightGBM's macOS wheel needs it (as the README says)
+      - name: Follow the README on a clean machine
+        # a just-published release can take a minute to reach the index, so retry the install for 10 minutes
+        run: python scripts/check_install.py --spec "${{ inputs.spec || 'suretick' }}" --wait-min 10

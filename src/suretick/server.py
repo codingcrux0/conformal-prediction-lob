@@ -22,6 +22,7 @@ from __future__ import annotations
 import errno
 import json
 import mimetypes
+import sys
 import threading
 import webbrowser
 from concurrent.futures import Future, ProcessPoolExecutor
@@ -174,6 +175,8 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
                         "live": True,
                         "version": __version__,
                         "update": notice.available if notice else None,
+                        # right on any system: the Python that runs this app, asked to upgrade the package
+                        "update_command": f'"{sys.executable}" -m pip install -U suretick',
                         "scenarios": list(SCENARIOS),
                         "symbols": list(SYMBOLS),
                         "shipped_models": shipped,

@@ -1253,7 +1253,7 @@ function showVersion(s) {
   let dismissed = false;
   try { dismissed = sessionStorage.getItem("suretick-update-dismissed") === s.update; } catch { /* private mode */ }
   if (!s.update || dismissed) return;
-  $("updateMsg").textContent = `Version ${s.update} is available, and you have ${s.version}. To update, run: pip install -U suretick`;
+  $("updateMsg").textContent = `Version ${s.update} is available, and you have ${s.version}. To update, stop the app (Ctrl+C), run: ${s.update_command || "pip install -U suretick"} and start it again.`;
   $("updateBar").hidden = false;
   $("updateClose").addEventListener("click", () => {
     $("updateBar").hidden = true;
@@ -1269,9 +1269,15 @@ async function main() {
   state.index = index;
   state.realIndex = realIndex;
   buildTabs();
+  // The same three lines as the install box on the How page, for the visitor's own system.
+  const windows = /win/i.test(navigator.userAgentData?.platform || navigator.platform || "");
+  const install = windows
+    ? "py -3 -m venv suretick-env\nsuretick-env\\Scripts\\pip install -U suretick\nsuretick-env\\Scripts\\suretick serve"
+    : "python3 -m venv suretick-env\nsuretick-env/bin/pip install -U suretick\nsuretick-env/bin/suretick serve";
+  $("installCmd").textContent = install;
   $("copyInstall").addEventListener("click", async (e) => {
     const b = e.currentTarget;
-    try { await navigator.clipboard.writeText("pip install -U suretick && suretick serve"); b.textContent = "Copied"; }
+    try { await navigator.clipboard.writeText(install); b.textContent = "Copied"; }
     catch { b.textContent = "Press Ctrl+C"; getSelection().selectAllChildren($("installCmd")); }
     setTimeout(() => { b.textContent = "Copy"; }, 1800);
   });

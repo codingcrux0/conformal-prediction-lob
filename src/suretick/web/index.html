@@ -294,7 +294,9 @@
           <b>Run it on your own computer</b>
           <span>Live mode and your own data need the app running locally.</span>
         </div>
-        <code id="installCmd">pip install -U suretick &amp;&amp; suretick serve</code>
+        <code id="installCmd">python3 -m venv suretick-env
+suretick-env/bin/pip install -U suretick
+suretick-env/bin/suretick serve</code>
         <button type="button" id="copyInstall" class="copy-btn">Copy</button>
       </div>
     </section>
@@ -322,12 +324,17 @@
       <section id="install" class="install-wrap">
         <div class="install-box glass-surface">
           <h2>Run it yourself</h2>
-          <p>You need Python 3.10 or newer (check with <code>python3 --version</code>). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The first two lines make a private environment, which avoids the usual install errors on a Mac. Next time, run only the second line and then <code>suretick serve</code>. The <code>-U</code> in the install line matters: without it, pip keeps an older copy that is already installed, and you would run an old version of the app.</p>
+          <p>You need Python 3.9 or newer (check with <code>python3 --version</code>, or <code>py -3 --version</code> on Windows). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The three lines make a private environment, install SureTick into it and open the app. They call the environment's own programs by path, so there is nothing to activate.</p>
+          <h3 class="install-os">macOS and Linux (Terminal)</h3>
           <pre><code>python3 -m venv suretick-env
-source suretick-env/bin/activate
-pip install -U suretick
-suretick serve</code></pre>
-          <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent). To update, run <code>pip install -U suretick</code>.</p>
+suretick-env/bin/pip install -U suretick
+suretick-env/bin/suretick serve</code></pre>
+          <h3 class="install-os">Windows (PowerShell or Command Prompt)</h3>
+          <pre><code>py -3 -m venv suretick-env
+suretick-env\Scripts\pip install -U suretick
+suretick-env\Scripts\suretick serve</code></pre>
+          <p>Next time, run only the last line from the same folder. To update, run the middle line and then the last; the <code>-U</code> matters, because without it pip keeps an older copy. If your system says <code>No matching distribution found</code>, your Python is older than 3.9: install the newest from python.org. On a Mac, run <code>brew install libomp</code> once first.</p>
+          <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent). To update, run the middle line again.</p>
         </div>
       </section>
     </section>
@@ -368,9 +375,12 @@ suretick serve</code></pre>
       <div id="liveOffline" class="offline glass-surface" hidden>
         <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
         <pre><code>python3 -m venv suretick-env
-source suretick-env/bin/activate
-pip install -U suretick
-suretick live</code></pre>
+suretick-env/bin/pip install -U suretick
+suretick-env/bin/suretick live</code></pre>
+        <p>On Windows (PowerShell or Command Prompt):</p>
+        <pre><code>py -3 -m venv suretick-env
+suretick-env\Scripts\pip install -U suretick
+suretick-env\Scripts\suretick live</code></pre>
       </div>
       <form id="liveForm" class="run glass-surface controls-inline" hidden>
         <label for="symbol">Market</label>
@@ -490,9 +500,12 @@ suretick live</code></pre>
       <div id="dataOffline" class="offline glass-surface" hidden>
         <p>Uploading needs the app running on your computer:</p>
         <pre><code>python3 -m venv suretick-env
-source suretick-env/bin/activate
-pip install -U suretick
-suretick serve</code></pre>
+suretick-env/bin/pip install -U suretick
+suretick-env/bin/suretick serve</code></pre>
+        <p>On Windows (PowerShell or Command Prompt):</p>
+        <pre><code>py -3 -m venv suretick-env
+suretick-env\Scripts\pip install -U suretick
+suretick-env\Scripts\suretick serve</code></pre>
         <p>Or in a terminal: <code>suretick analyze your-book.csv</code>.</p>
       </div>
       <form id="upload" class="run glass-surface controls-inline" hidden>

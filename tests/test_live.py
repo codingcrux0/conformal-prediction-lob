@@ -208,7 +208,7 @@ def test_a_higher_call_target_gives_a_stricter_rule():
     lam = {}
     for target in (0.6, 0.85):
         ctl = CommitControl(target=target)
-        for c, ok in zip(conf, right, strict=True):
+        for c, ok in zip(conf, right):
             ctl.update(float(c), bool(ok), False)
         ctl.refresh()
         lam[target] = ctl.lam

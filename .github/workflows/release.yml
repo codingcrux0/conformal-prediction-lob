@@ -50,3 +50,9 @@ jobs:
       - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}
+  verify:
+    # The release is only good if a visitor can install it: follow the README on Linux, macOS and Windows.
+    needs: pypi
+    uses: ./.github/workflows/install-check.yml
+    with:
+      spec: suretick==${{ github.ref_name }}

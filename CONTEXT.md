@@ -318,4 +318,23 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   shift+wheel, or use the new back/forward/minus/plus/Live buttons in the chart bar; pinch or the wheel on the
   time row changes how many candles show; zoomed out past the history it shows all of it across the width.
   Gliding is off while scrolled back. Layout otherwise unchanged. Checked in a real browser against live BTC.
-
+- **0.5.12 (15 Dec): installs that work for everyone, and a check that keeps it so.** A friend's install
+  failed with "suretick doesn't exist". Reproduced the likeliest cause: Apple's built-in Python 3.9 answers
+  `No matching distribution found` because the package required 3.10. Now `requires-python >=3.9` (only three
+  `zip(strict=)` calls needed removing; the same analysis gives identical numbers on 3.9 and 3.12, and the suite
+  passes on both). The README, the site's How page, the Live and Your-data boxes and the home card now give
+  separate Mac/Linux and Windows lines that call the environment's programs by path (no `source ...activate`,
+  which does not exist in Windows' Command Prompt and is blocked by PowerShell's default policy), plus a table of
+  the errors people actually meet (old Python, `python3-venv` missing on Debian/Ubuntu, `py` not found, the
+  Microsoft Store shortcut, firewall prompt). New `python -m suretick` (`__main__.py`) works when the command is
+  not on PATH. The update notice now shows the exact command for this install (`"<python>" -m pip install -U
+  suretick`, from `/api/status` `update_command`). Two harmless library warnings (numpy 2.0 on macOS "encountered
+  in matmul", scikit-learn 1.10 "'C' was deprecated") were filling the terminal (58,000 lines on Python 3.9) and
+  are filtered in `__init__.py`. **Checking it:** `scripts/check_install.py` follows the README in a fresh
+  environment (venv, `pip install -U`, `suretick --version`, `python -m suretick`, serve, page, one simulation
+  in the worker process). CI runs it on Linux, macOS and Windows with Python 3.9 and 3.12 on every push (from the
+  wheel built from the commit), and `.github/workflows/install-check.yml` runs it against PyPI on Linux, macOS and
+  Windows with 3.9, 3.12 and 3.14 after every release (`release.yml` job `verify`) and every Monday. The unit tests
+  also run on 3.9, 3.12 and 3.14. `tests/test_install_docs.py` keeps README, site and script copies identical.
+  **Rule from the owner: after every release, confirm the install check is green and the README/site commands
+  still match the check; if either fails, fix it before anything else.**

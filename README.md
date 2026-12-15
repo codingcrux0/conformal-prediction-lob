@@ -22,29 +22,53 @@ regime shifts*.
 
 ## Quick start
 
-You need Python 3.10 or newer (check with `python3 --version`). A virtual environment works on
-every system and avoids the usual install errors:
+You need Python 3.9 or newer (check with `python3 --version`; on Windows, `py -3 --version`). The three lines
+below make a private environment, install SureTick into it and open the app. They call the environment's
+own programs by path, so there is nothing to "activate" and nothing to forget.
+
+**macOS and Linux** (Terminal):
 
 ```bash
 python3 -m venv suretick-env
-source suretick-env/bin/activate        # Windows: suretick-env\Scripts\activate
-pip install -U suretick
-suretick serve                          # or: suretick live
+suretick-env/bin/pip install -U suretick
+suretick-env/bin/suretick serve
 ```
 
-Your browser opens at `http://127.0.0.1:8000`. Next time, run the `source` line again, then
-`suretick serve`. To update: `pip install -U suretick`. On macOS, run `brew install libomp` once
-first (LightGBM needs it; without it the app still opens but cannot train models).
+**Windows** (PowerShell or Command Prompt):
 
-If the install fails on a Mac:
+```bat
+py -3 -m venv suretick-env
+suretick-env\Scripts\pip install -U suretick
+suretick-env\Scripts\suretick serve
+```
+
+Your browser opens at `http://127.0.0.1:8000`. Press Ctrl+C in the terminal to stop it.
+
+* **Next time**, run only the last line (from the folder where you made `suretick-env`).
+* **To update**, run only the middle line, then the last. The `-U` matters: without it pip keeps an old copy.
+* **If the `suretick` command is not found**, run it as `suretick-env/bin/python -m suretick serve`
+  (Windows: `suretick-env\Scripts\python -m suretick serve`). That form needs nothing on your PATH.
+* **On macOS**, run `brew install libomp` once first (LightGBM needs it; without it the app still opens but
+  cannot train models).
+
+If the install fails:
 
 | You see | Cause | Fix |
 |---|---|---|
-| `command not found: pip` | macOS only has `pip3` outside a virtual environment | Use the recipe above; inside it `pip` exists |
-| `No matching distribution found` | Apple's built-in Python is 3.9, too old | `brew install python`, then use `python3` from Homebrew in the recipe |
-| `externally-managed-environment` | Homebrew's Python refuses global installs | Use the recipe above |
-| `command not found: suretick` | The environment is not active | Run the `source` line again |
-| `Address already in use` (versions before 0.3.3) | Another SureTick is still running on port 8000 | Open `http://127.0.0.1:8000/`, or add `--port 8010`. From 0.3.3 the app moves to the next free port by itself |
+| `No matching distribution found for suretick` | Your Python is older than 3.9 (check `python3 --version`) | Install Python 3.12 from <https://www.python.org/downloads/> (Mac: or `brew install python`), then run the recipe again |
+| `command not found: python3` (Linux) | Python is not installed | `sudo apt install python3 python3-venv` (Debian, Ubuntu) or your system's equivalent |
+| `ensurepip is not available` or `No module named venv` (Linux) | The `venv` part of Python is a separate package | `sudo apt install python3-venv`, delete the `suretick-env` folder and run the recipe again |
+| `'py' is not recognized` (Windows) | Python is not installed, or was installed without the launcher | Install Python from <https://www.python.org/downloads/>, then reopen the terminal. Or use `python -m venv suretick-env` |
+| `Python was not found; run without arguments to install from the Microsoft Store` (Windows) | The Store shortcut is answering, not a real Python | Install Python from python.org, or turn off "App execution aliases" for python in Windows Settings |
+| `The system cannot find the path specified` or `is not recognized` on `suretick-env\Scripts\...` (Windows) | The first line did not finish, or you are in a different folder | Run the three lines again, in order, from one folder |
+| `command not found: pip` or `suretick` | Plain `pip` and `suretick` only exist when the environment is active | Use the lines above, which call them by path |
+| `externally-managed-environment` | Homebrew's or Debian's Python refuses global installs | Use the lines above, which install into the private environment |
+| `Address already in use` (before 0.3.3) | Another SureTick is already running on port 8000 | Open `http://127.0.0.1:8000/`, or add `--port 8010`. From 0.3.3 the app moves to the next free port by itself |
+| Windows asks whether to allow Python through the firewall | The app serves its page on your own computer | Allow on private networks; it only listens on `127.0.0.1` |
+
+These commands are tested, not just written: `scripts/check_install.py` runs them in a fresh environment
+on Linux, macOS and Windows after every release and once a week (see `.github/workflows/install-check.yml`),
+and the same steps run on every push.
 
 The app has six pages, one tab each along the top: **Home** (the landing page, with a link to every other page), then **Live**, **Simulations**, **Real market**, **Your data**, and **How it works** (the four ideas, the trust layer and the install steps) last. Each page has its own text and charts, and the address bar follows the tab, so the back button works.
 
@@ -86,7 +110,7 @@ git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev,research]"
-pytest                      # 116 tests
+pytest                      # 163 tests
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
 </details>
@@ -380,8 +404,8 @@ src/suretick/live.py live mode (LiveEngine + the Binance stream); live_models/ h
 src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mode
 src/suretick/retrain.py  the rule that decides whether a retrained model replaces the shipped one
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
-scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
-tests/            156 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+scripts/          benchmark, figures, calibration check, latency, collector, real-data runners, check_install.py (the install test)
+tests/            163 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 
