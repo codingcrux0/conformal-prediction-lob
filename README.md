@@ -82,7 +82,7 @@ The app has six pages, one tab each along the top: **Home** (the landing page, w
 
 | Page | What you see |
 |---|---|
-| **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run shows **the market as candlesticks with the model's forecasts on top** (a triangle per forecast: right, wrong or not sure), a chart of what a trading desk would have done with and without the trust layer, and a contour map of coverage or accuracy over time. |
+| **Simulations** | Six markets (one is a crash) with changes injected at known times; four approaches compared; ten saved runs of each show at once, and any other seed is simulated on the spot (15 to 30 s). Each run shows **the market as candlesticks with the model's forecasts on top** (a triangle per forecast: right, wrong or not sure), a chart of what a trading desk would have done with and without the trust layer, and a contour map of coverage or accuracy over time. |
 | **Real market** | Recorded Bitcoin order books from Binance replayed through every approach, with the same candlestick and forecast chart: the newest clean sudden moves and calm stretches in the recording (`scripts/build_real_demo.py`). |
 | **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Three tabs: **Market** (the forecast on the left, with a live scorecard, and a candlestick chart on the right with forecast triangles, a crosshair, an order-book activity strip, zoom on both axes, and drag or swipe sideways to scroll back through the last four hours, and pinch to zoom out and see more of it at once), **Accuracy** (headline tiles, a confusion matrix, answer-set sizes and over 30 session statistics, including the up or down calls it made and how often they were right) and **Graphs** (coverage and accuracy, market-maker value, "not sure" share, answer-set mix, alarm levels, spread, book imbalance, the live order book and an event log), plus a CSV export. Charts grow to the right in real time (the last ten minutes, then they scroll). No account or key. |
 | **Your data** | Upload an order book CSV and get the same scoreboard and charts. It copes with the usual mess: comma, semicolon or tab separated, `.csv.gz`, timestamps in seconds, milliseconds, microseconds or nanoseconds (or dates), rows out of order or repeated, a few empty or crossed rows (dropped, and the page says so), any number of levels from one to twenty, any price scale. Files over 50,000 rows use their first 50,000. Anything it cannot use gets a plain-words reason. |
@@ -124,7 +124,7 @@ git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,research]"
-pytest                      # 226 tests
+pytest                      # 228 tests
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
 
@@ -215,6 +215,27 @@ against 0.63 when committing), not the coverage promise itself.
 | Accuracy after the harmful shift | 0.22 | 0.22 | 0.26 | 0.49 | **0.49** |
 | Coverage over the whole stream | 0.76 | 0.90 | 0.80 | 0.85 | **0.90** |
 | Harmful shift detected by | n/a | n/a (no detector) | KS in 25% of runs | Page-Hinkley in 100%, in about 26 s | CUSUM in 100%, in about 14–18 s (24 s when it is the only shift) |
+
+**A crash, an aftershock and a recovery** (`python scripts/run_benchmark.py --scenarios crash --seeds 20
+--out results/benchmark_crash`; 20 seeds). At about 7 minutes the book loses nine tenths of its depth, the spread
+widens five times, prices jump around three times as much at random and imbalance predicts the opposite move;
+at about 12 minutes an aftershock (thin book, the old rule half back); at about 20 minutes it is over.
+
+| | Static | Adaptive conformal only (ACI) | Retrain on KS alarm | Retrain on Page-Hinkley | Shift-aware | **+ regime memory** |
+|---|---|---|---|---|---|---|
+| Coverage during the crash (promise 0.90) | 0.65 [0.62, 0.69] | 0.90 | 0.68 | 0.67 | 0.90 | **0.90** |
+| Coverage over the whole stream | 0.83 | 0.90 | 0.85 | 0.82 | 0.90 | **0.90** |
+| Top-guess accuracy during the crash | 0.33 | 0.33 | 0.34 | 0.34 | 0.35 | **0.35** |
+| Accuracy when it commits to one answer | 0.65 | 0.74 | 0.59 | 0.55 | 0.71 | **0.74** |
+| Market-maker value (ticks per step) | −0.08 | +0.15 | −0.15 | −0.20 | +0.07 | **+0.14** |
+| Retrains | 0 | 0 | 2.9 | 1.7 | 2.1 | 2.2 |
+
+What this shows, and what it does not. **Nobody can predict direction during the crash**: top-guess accuracy is
+about a third for every approach, which is chance among three outcomes. What SureTick does is keep its promise:
+the answer sets widen, it says "not sure" far more often, and coverage stays at 0.90 while a fixed model's falls to
+0.65. Adaptive conformal inference alone does the same, and shift-aware reactions and regime memory add little on
+top in this scenario (memory has no regime to return to until the recovery). The error alarm noticed the crash in
+about 90% of runs, after about 28 s on average; the input alarm (KS) in all 20, after about 18 s.
 
 **False alarms on a calm market** (no shift at all): our error monitor raises 1.1 false
 alarms per hour [0.5, 1.8] (target 0.7) and retrains 0.4 times per 30-minute run, while
@@ -465,7 +486,7 @@ src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mo
 src/suretick/retrain.py  the rule that decides whether a retrained model replaces the shipped one
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners, check_install.py (the install test)
-tests/            226 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            228 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), pitch/ (the PowerPoint pitch deck), TEAM.md
 ```
 

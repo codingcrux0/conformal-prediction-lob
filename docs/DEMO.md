@@ -10,7 +10,8 @@ Three minutes, one laptop, the app. Rehearse it out loud at least three times.
    slot, so the running scores have something to show.
 4. Keep a second tab on the **Real market** view and a third on **Simulations →
    A harmful regime that comes, goes and returns**. They load at once (the data is fetched ahead).
-5. Do not press **Run** on a simulation on stage: a new seed takes 15 to 30 seconds.
+5. **Run** is instant for seeds 0 to 9 (they are saved with the app). Do not type a seed above 9 on stage: it is
+   simulated on the spot and takes 15 to 30 seconds.
 6. Expect an **amber banner** about 40 seconds after Start: "the order book looks different from what the
    model was trained on". It is real, not a fault: the shipped model was trained on an earlier session, so the
    live book differs from it, the calibration is reweighted and coverage holds. Use it (see the script).
@@ -69,6 +70,16 @@ desk have done?". "Firms keep their own models, so we built a trust layer that w
 forecaster. Here the model was frozen and the market changed its rules: acting blindly loses,
 the layer stands down within about 40 seconds and then repairs itself." Do not say it earns
 more on real Bitcoin: it matched the commit rule there.
+
+**If a judge asks "what happens in a crash?"** Open **Simulations → A market crash, an aftershock and a
+recovery** (seed 0, ready at once). "The book empties to a tenth of its depth, the spread widens five times, prices jump
+three times as much and the signal flips. Watch the coverage chart: a model that never updates falls to 57% on this run
+(65% on average over 20 runs), ours stays at 90%, because the answer sets widen and it says 'not sure'." Then be honest
+before they ask: "Nobody can predict direction in a crash; accuracy is about a third for every approach. Our job
+is to know that and say so. Plain adaptive conformal prediction does the same; the extra machinery shows its value in
+the comes-goes-and-returns market, where memory switches back and accuracy recovers." The error alarm noticed the
+crash in about 90% of runs, after about 28 s. For a real burst of volatility, use the 03:53 or 14:47 windows on
+**Real market** (and say that the model that never updates earned more in the 14:47 window).
 
 **2:45 Close (15 s).** "It is open source, installs with one command, runs live, and you
 can upload your own order book. Thank you."
@@ -129,6 +140,10 @@ memory add is accuracy and value: 0.45 against 0.22 while a harmful regime retur
 
 **Does the static model always lose on real data?** No. On three of the four 14 Dec windows it kept
 92% to 93% coverage and earned more under the toy score; it sagged to 82% in the 14:47 shock. Say so.
+
+**Do you adapt to a crash?** In a crash the market becomes unpredictable, and we do not claim to predict it:
+top-guess accuracy is about a third for every approach (20 runs). What adapts is the uncertainty: the answer sets
+widen and coverage stays at 0.90 where a fixed model's falls to 0.65. Plain adaptive conformal prediction does the same.
 
 **What are the weaknesses?** Regime memory only helps when regimes return. After a one-time
 shift, retraining on Page-Hinkley alarms matches our accuracy; we win on calibration.

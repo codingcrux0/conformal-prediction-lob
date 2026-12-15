@@ -37,6 +37,7 @@ class Regime:
     depth_scale: float = 1.0  # multiplies every queue size
     spread_extra: float = 0.3  # spread = 1 + Poisson(spread_extra) ticks
     impact: float = 1.0  # sign and strength of imbalance -> price
+    noise_scale: float = 1.0  # multiplies the random price noise (a volatile market moves more at random)
 
 
 CALM = Regime()
@@ -49,6 +50,10 @@ CONCEPT_FROM_CALM = Regime("concept", impact=-0.7)
 SIGNAL_LOST = Regime("lost", impact=0.0)
 # The market goes back to normal: same parameters as CALM, but named so it counts as a shift.
 RETURN_TO_CALM = Regime("return")
+# A crash: the book empties and the spread blows out, prices jump around three times as much at random, and
+# imbalance now predicts the opposite move. Then an aftershock: still thin, the old rule only half back.
+CRASH = Regime("crash", depth_scale=0.12, spread_extra=6.0, impact=-1.2, noise_scale=3.0)
+AFTERSHOCK = Regime("aftershock", depth_scale=0.4, spread_extra=2.0, impact=0.4, noise_scale=1.5)
 
 
 @dataclass(frozen=True)
@@ -87,6 +92,7 @@ def make_scenario(kind: str, n_steps: int | None = None) -> Scenario:
             (20_000, RETURN_TO_CALM),
             (25_000, CONCEPT_FROM_CALM),
         ),
+        "crash": ((0, CALM), (12_000, CRASH), (15_000, AFTERSHOCK), (20_000, RETURN_TO_CALM)),
     }
     if kind not in table:
         raise ValueError(f"unknown scenario {kind!r}; choose from {sorted(table)}")
@@ -125,6 +131,7 @@ def generate(scenario: Scenario, seed: int, params: GeneratorParams | None = Non
     depth = np.array([r.depth_scale for r in regimes])[seg_idx]
     spread_extra = np.array([r.spread_extra for r in regimes])[seg_idx]
     impact = np.array([r.impact for r in regimes])[seg_idx]
+    noise_scale = np.array([r.noise_scale for r in regimes])[seg_idx]
     names = np.array([r.name for r in regimes], dtype=object)[seg_idx]
 
     # Hidden pressure (AR(1)) and true imbalance.
@@ -136,7 +143,7 @@ def generate(scenario: Scenario, seed: int, params: GeneratorParams | None = Non
     imb = np.tanh(f)
 
     # Fair price in ticks: moves with today's imbalance times the regime's impact.
-    steps = impact * p.drift_ticks * imb + rng.normal(0.0, p.noise_ticks, n)
+    steps = impact * p.drift_ticks * imb + rng.normal(0.0, p.noise_ticks, n) * noise_scale
     fair = p.start_price / p.tick + np.concatenate([[0.0], np.cumsum(steps[:-1])])
 
     spread = 1 + rng.poisson(spread_extra)  # integer ticks

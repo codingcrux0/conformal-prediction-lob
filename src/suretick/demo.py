@@ -64,6 +64,16 @@ SCENARIOS = {
             "see little; watching the model's own errors catches it."
         ),
     },
+    "crash": {
+        "title": "A market crash, an aftershock and a recovery",
+        "story": (
+            "At about 7 minutes the book empties (a tenth of the depth), the spread blows out, prices jump "
+            "around three times as much and imbalance predicts the opposite move. At about 12 minutes an "
+            "aftershock: still thin, the old rule only half back. At about 20 minutes the market returns to "
+            "normal. Watch whether each approach keeps its promise through the crash, and how fast it "
+            "recovers."
+        ),
+    },
     "null": {
         "title": "A calm market, no shift at all",
         "story": ("Nothing changes. A good system stays quiet: few false alarms and no needless retraining."),
@@ -253,19 +263,37 @@ def build_payload(scenario: str, seed: int = 0, policies: tuple[str, ...] = POLI
     return payload_from_prepared(P, info["title"], info["story"], {"scenario": scenario}, policies, seed)
 
 
-def build_demo(out_dir: Path = DATA_DIR, seed: int = 0, jobs: int = 5) -> list[Path]:
-    """Regenerate the shipped demo data (about a minute on several cores)."""
+def build_demo(
+    out_dir: Path = DATA_DIR,
+    seed: int = 0,
+    jobs: int = 5,
+    seeds: tuple[int, ...] | None = None,
+    keep_existing: bool = False,
+) -> list[Path]:
+    """Regenerate the shipped demo data (about a minute on several cores for one seed).
+
+    ``seeds`` builds several runs per scenario, so the app can show them at once instead of simulating
+    (a run on the spot takes 15 to 30 seconds). ``keep_existing`` leaves files that are already there
+    untouched. The index lists every seed that exists for each scenario; ``seed`` is the one shown first."""
     out_dir.mkdir(parents=True, exist_ok=True)
     names = list(SCENARIOS)
-    with ProcessPoolExecutor(max_workers=jobs) as pool:
-        payloads = list(pool.map(build_payload, names, [seed] * len(names)))
+    want = [(n, s) for s in (seeds if seeds is not None else (seed,)) for n in names]
+    todo = [(n, s) for n, s in want if not (keep_existing and (out_dir / f"{n}_seed{s}.json").exists())]
     paths = []
-    for name, payload in zip(names, payloads):
-        path = out_dir / f"{name}_seed{seed}.json"
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        payloads = list(pool.map(build_payload, [n for n, _ in todo], [s for _, s in todo]))
+    for (name, s), payload in zip(todo, payloads):
+        path = out_dir / f"{name}_seed{s}.json"
         path.write_text(json.dumps(payload, separators=(",", ":")))
         paths.append(path)
     index = [
-        {"scenario": n, "title": SCENARIOS[n]["title"], "story": SCENARIOS[n]["story"], "seed": seed}
+        {
+            "scenario": n,
+            "title": SCENARIOS[n]["title"],
+            "story": SCENARIOS[n]["story"],
+            "seed": seed,
+            "seeds": sorted(int(f.stem.rsplit("_seed", 1)[1]) for f in out_dir.glob(f"{n}_seed*.json")),
+        }
         for n in names
     ]
     (out_dir / "index.json").write_text(json.dumps(index, indent=1))

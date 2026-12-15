@@ -458,3 +458,11 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   Pitch deck: slide 4 and 8 wording, a caveat in the slide 6 notes, PDF regenerated. `tests/test_claims.py` guards the
   horizon, the "about a minute" wording, the demo's switch delay, the detection figure and the latency label.
   Not done on purpose: the simulation charts still show four policies (no ACI-only line), to keep the layout.
+- **Instant simulations and a crash scenario (15 Dec, 0.5.18).** Owner: simulations take a minute, and which one shows a
+  crash? A run costs 21-27 s (the two heavy policies, mostly monitor calibration; floor about 13 s with the pool), so
+  seeds 0-9 of every scenario are now saved with the app (`suretick build-demo --seeds 10 --keep-existing`, index lists
+  `seeds`) and the Run button shows them at once; other seeds still simulate (15-30 s). New scenario `crash` (regime
+  `CRASH`: depth x0.12, spread +6, impact -1.2, random price noise x3; `AFTERSHOCK`; return at 20 min; `Regime.noise_scale`
+  defaults to 1 and the old scenarios generate byte-identical data, tested). 20 seeds (results/benchmark_crash): coverage
+  during the crash 0.65 static vs 0.90 ours, but also 0.90 for ACI-only; top-guess accuracy about a third for everyone;
+  error alarm in about 90% of runs after about 28 s. Honest reading: a crash shows the promise holding, not prediction.

@@ -624,6 +624,7 @@ async function showView(view, arg) {
 
 async function loadScenario(name) {
   state.scenario = name;
+  if (state.server) $("runMsg").textContent = runHint();
   setHash("sim/" + name);
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.s === name)));
   const req = ++state.reqId;  // if another tab is clicked before this answer arrives, the older answer is dropped
@@ -714,13 +715,31 @@ async function pollJob(msg, okText, working) {
 
 const LOST = "Lost contact with the app. Is SureTick still running?";
 
+// The runs that ship with the app (seeds 0 to 9 for every market) are shown at once; any other seed is simulated on the spot.
+function shippedSeeds() {
+  return (state.index.find((s) => s.scenario === state.scenario) || {}).seeds || [0];
+}
+function runHint() {
+  const k = shippedSeeds();
+  return k.length > 1 ? `Seeds ${k[0]} to ${k[k.length - 1]} show at once. Any other seed is simulated here and takes 15 to 30 seconds.` : "";
+}
+
 function setupRun() {
   const form = $("run");
   form.hidden = false;
+  $("runMsg").textContent = runHint();
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const seed = Number($("seed").value), btn = $("runBtn"), msg = $("runMsg");
     if (!Number.isInteger(seed) || seed < 0 || seed > 10000) { msg.textContent = "Use a whole number from 0 to 10000."; return; }
+    if (shippedSeeds().includes(seed)) {  // already run and saved: no waiting
+      try {
+        const data = await getData(`data/${state.scenario}_seed${seed}.json`);
+        if (state.view === "sim") { state.data = data; render(); }
+        msg.textContent = `Showing seed ${seed}. ${runHint()}`;
+      } catch { msg.textContent = LOAD_FAIL; }
+      return;
+    }
     btn.disabled = true;
     msg.textContent = "Running. It usually takes 15 to 30 seconds, longer on a slow computer.";
     try {

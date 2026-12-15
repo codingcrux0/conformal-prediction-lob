@@ -65,3 +65,37 @@ def test_the_headline_does_not_credit_memory_with_the_coverage_promise():
     html = _text(WEB / "index.html")
     assert "Adaptive coverage alone also holds 90%" in html
     assert "ACI" in _text(ROOT / "README.md") or "Adaptive conformal only" in _text(ROOT / "README.md")
+
+
+def test_every_scenario_ships_ten_saved_runs_so_the_run_button_is_instant():
+    index = json.loads(_text(WEB / "data" / "index.json"))
+    assert {e["scenario"] for e in index} >= {
+        "both",
+        "recurring",
+        "covariate_only",
+        "concept_only",
+        "null",
+        "crash",
+    }
+    for e in index:
+        assert e["seeds"] == list(range(10)), e["scenario"]
+        for s in e["seeds"]:
+            d = json.loads(_text(WEB / "data" / f"{e['scenario']}_seed{s}.json"))
+            assert d["scenario"] == e["scenario"] and d["seed"] == s
+
+
+def test_the_crash_scenario_is_a_thin_wide_jumpy_book_then_an_aftershock_then_a_return():
+    from suretick.data.synthetic import CALM, CRASH, Regime, generate, make_scenario
+
+    assert Regime().noise_scale == 1.0  # the old scenarios are unchanged
+    sc = make_scenario("crash")
+    assert [label for _, label in sc.shifts()] == ["crash", "aftershock", "return"]
+    book = generate(sc, seed=0)
+    mid = (book.bid_px_1 + book.ask_px_1) / 2
+    by = {r: g for r, g in book.groupby("regime")}
+    jump = {r: float(mid[g.index].diff().std()) for r, g in by.items()}
+    assert jump["crash"] > 2 * jump["calm"]  # prices jump around much more
+    width = {r: float((g.ask_px_1 - g.bid_px_1).mean()) for r, g in by.items()}
+    assert width["crash"] > 3 * width["calm"]
+    assert by["crash"].bid_sz_1.mean() < 0.3 * by["calm"].bid_sz_1.mean()
+    assert CRASH.depth_scale < CALM.depth_scale

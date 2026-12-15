@@ -3,30 +3,108 @@
   "scenario": "both",
   "title": "A harmless shift, then a harmful one",
   "story": "At about 7 minutes the book gets thin and wide, but price still follows the same rule. At about 17 minutes the rule itself flips. Watch which policies notice the difference.",
-  "seed": 0
+  "seed": 0,
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ]
  },
  {
   "scenario": "recurring",
   "title": "A harmful regime that comes, goes and returns",
   "story": "The rule flips at about 7 minutes, the market recovers at about 20 minutes, and the harmful regime comes back at about 28 minutes. A model with regime memory switches back to the right model about a minute after each change.",
-  "seed": 0
+  "seed": 0,
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ]
  },
  {
   "scenario": "covariate_only",
   "title": "Only a harmless shift",
-  "story": "The book changes shape but the price rule does not. The right reaction is to avoid overreacting: keep the model and keep the 90% promise. The error alarm can still trip and try a retrain (the △ marks); the new model is adopted only if it beats the old one.",
-  "seed": 0
+  "story": "The book changes shape but the price rule does not. The right reaction is to avoid overreacting: keep the model and keep the 90% promise. The error alarm can still trip and try a retrain (the \u25b3 marks); the new model is adopted only if it beats the old one.",
+  "seed": 0,
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ]
  },
  {
   "scenario": "concept_only",
   "title": "Only a harmful shift",
   "story": "The price rule flips with no warning in the inputs. Input-only monitors such as KS see little; watching the model's own errors catches it.",
-  "seed": 0
+  "seed": 0,
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ]
+ },
+ {
+  "scenario": "crash",
+  "title": "A market crash, an aftershock and a recovery",
+  "story": "At about 7 minutes the book empties (a tenth of the depth), the spread blows out, prices jump around three times as much and imbalance predicts the opposite move. At about 12 minutes an aftershock: still thin, the old rule only half back. At about 20 minutes the market returns to normal. Watch whether each approach keeps its promise through the crash, and how fast it recovers.",
+  "seed": 0,
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ]
  },
  {
   "scenario": "null",
   "title": "A calm market, no shift at all",
   "story": "Nothing changes. A good system stays quiet: few false alarms and no needless retraining.",
-  "seed": 0
+  "seed": 0,
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ]
  }
 ]

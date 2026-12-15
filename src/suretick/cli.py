@@ -127,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
     b = sub.add_parser("build-demo", help="regenerate the simulation data shipped with the app")
     b.add_argument("--seed", type=int, default=0)
     b.add_argument("--jobs", type=int, default=5, help="parallel processes")
+    b.add_argument("--seeds", type=int, default=None, help="build seeds 0 to N-1 for every scenario")
+    b.add_argument("--keep-existing", action="store_true", help="do not rebuild files that already exist")
     args = ap.parse_args(argv)
     port = getattr(args, "port", None)
     if port is not None and not 1 <= port <= 65535:
@@ -137,7 +139,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "build-demo":
         from .demo import build_demo
 
-        for path in build_demo(seed=args.seed, jobs=args.jobs):
+        for path in build_demo(
+            seed=args.seed,
+            jobs=args.jobs,
+            seeds=None if args.seeds is None else tuple(range(args.seeds)),
+            keep_existing=args.keep_existing,
+        ):
             print("wrote", path)
         return 0
     if args.cmd == "sample-data":

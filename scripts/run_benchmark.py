@@ -23,6 +23,9 @@ from suretick.report import markdown_tables, summarize_runs
 from suretick.stream import StreamConfig
 
 SCENARIOS = ["null", "covariate_only", "concept_only", "both", "recurring"]
+# Run on request, outside the standard benchmark:
+#   python scripts/run_benchmark.py --scenarios crash --out results/benchmark_crash
+EXTRA = ["crash"]
 H1_HORIZON = 3000  # a KS alarm "leads to" a perf alarm / accuracy loss within 5 min
 
 
@@ -76,7 +79,7 @@ def run_one(args) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seeds", type=int, default=20)
-    ap.add_argument("--scenarios", nargs="+", default=SCENARIOS, choices=SCENARIOS)
+    ap.add_argument("--scenarios", nargs="+", default=SCENARIOS, choices=SCENARIOS + EXTRA)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out", type=Path, default=Path("results/benchmark"))
     a = ap.parse_args()
