@@ -106,8 +106,8 @@ def test_the_live_engine_runs_and_says_once_that_retraining_is_off(tmp_path, mon
     bp, bs, ap, as_ = sides(book)
     for t in range(1500):
         eng.step(bp[t], bs[t], ap[t], as_[t])
-    s = eng.snapshot()
-    assert not s["learning"] and s["forecast"] is not None and abs(sum(s["forecast"]["probs"]) - 1) < 1e-3  # shown rounded to 4 places
+    s = eng.snapshot()  # probabilities are shown rounded to 4 places, so allow 1e-3 on their sum
+    assert not s["learning"] and s["forecast"] is not None and abs(sum(s["forecast"]["probs"]) - 1) < 1e-3
     assert not eng._can_train(1500, "Retraining")  # a retrain was asked for: told once, never an error
     assert not eng._can_train(1600, "Retraining")
     notes = [e for e in eng.events if e["type"] == "note"]
