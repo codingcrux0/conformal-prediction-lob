@@ -2,7 +2,7 @@
 
 import warnings
 
-__version__ = "0.5.12"
+__version__ = "0.5.13"
 
 # Two known-harmless messages from the libraries we use would otherwise fill a visitor's terminal:
 # numpy 2.0 on macOS (Apple's Accelerate) reports "overflow/invalid value encountered in matmul" for

@@ -338,3 +338,6 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   also run on 3.9, 3.12 and 3.14. `tests/test_install_docs.py` keeps README, site and script copies identical.
   **Rule from the owner: after every release, confirm the install check is green and the README/site commands
   still match the check; if either fails, fix it before anything else.**
+- **0.5.13 (15 Dec): chart buttons removed.** Owner: the trackpad is enough. The back, forward, minus and plus
+  buttons in the candle chart bar are gone (and `zoomTime`); drag or sideways swipe scrolls, pinch or the wheel on
+  the time row zooms. Only the **Live** button remains, and it shows only while the chart is scrolled back.

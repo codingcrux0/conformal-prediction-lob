@@ -629,12 +629,7 @@ function buildTabs() {
   $("priceCalls").addEventListener("change", (e) => { state.priceCalls = e.target.checked; renderLiveCharts(); });
   document.querySelectorAll("#priceKind button").forEach((b) => b.addEventListener("click", () => { state.priceKind = b.dataset.k; renderLiveCharts(); }));
   document.querySelectorAll("#priceBucket button").forEach((b) => b.addEventListener("click", () => { state.priceBucket = +b.dataset.s; renderLiveCharts(); }));
-  const half = () => Math.max(1, Math.round(state.live.zoom.n / 2));
-  $("priceBack").addEventListener("click", () => { panLive(half()); redrawSoon(); });
-  $("priceFwd").addEventListener("click", () => { panLive(-half()); redrawSoon(); });
   $("priceLive").addEventListener("click", () => { state.live.zoom.end = null; redrawSoon(); });
-  $("priceZoomOut").addEventListener("click", () => zoomTime(1.5));
-  $("priceZoomIn").addEventListener("click", () => zoomTime(1 / 1.5));
   document.querySelectorAll("#mapMetric button").forEach((b) => b.addEventListener("click", () => { state.mapMetric = b.dataset.m; renderTrustMap(); }));
   document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => {
     const v = b.dataset.v, arg = v === "sim" ? state.scenario : v === "real" ? state.real : v === "live" ? state.live.symbol : "";
@@ -1116,12 +1111,6 @@ function onLiveZoom(z) {
   }
   redrawSoon();
 }
-function zoomTime(factor) {
-  const Z = state.live.zoom;
-  const shownNow = state.live.view?.count ?? Z.n;  // from what is on screen, so a zoom is never a dead click
-  Z.n = Math.min(Math.max(Math.round(shownNow * factor), MIN_CANDLES), MAX_CANDLES);
-  redrawSoon();
-}
 const LIVE_WINDOW_MIN = 10;  // the live charts show the last ten minutes and scroll once that is full
 
 // Why a chart has no data yet. A ready model still needs 10 s of order book for its averages, one second for its
@@ -1186,10 +1175,8 @@ function renderLiveCharts() {
       }
       state.live.view = { candles: all2, endIdx, count };
       const behind = endIdx < all2.length - 1;
-      $("priceBack").disabled = endIdx <= Math.min(count, all2.length) - 1;
-      $("priceFwd").disabled = !behind;
-      $("priceLive").hidden = !behind;
-      if (!behind && want > Math.max(ZOOM_DEFAULT.n, all2.length)) $("priceNote").textContent = "Showing everything since this page opened. Zoom in with +.";
+      $("priceNav").hidden = !behind;  // the Live button is only needed while looking back
+      if (!behind && want > Math.max(ZOOM_DEFAULT.n, all2.length)) $("priceNote").textContent = "Showing everything since this page opened. Pinch to zoom in.";
       if (behind) $("priceNote").textContent = `Looking back ${minuteLabel(all2[all2.length - 1].t - all2[endIdx].t)} from the latest. Press Live to return.`;
       const shown = all2.slice(Math.max(0, endIdx + 1 - count), endIdx + 1);  // a fixed number of columns
       candleChart = SureCandles.draw($("l-price"), {

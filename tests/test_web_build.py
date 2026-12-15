@@ -106,8 +106,9 @@ def test_forecast_headline_style_does_not_collide_with_the_chart_triangles():
 
 def test_candle_chart_can_scroll_back_and_zoom_out_over_a_longer_history():
     html = (WEB_DIR / "index.html").read_text()
-    for control in ("priceBack", "priceFwd", "priceZoomOut", "priceZoomIn", "priceLive"):
-        assert f'id="{control}"' in html
+    assert 'id="priceLive"' in html  # the one button: back to the newest candle
+    for gone in ("priceBack", "priceFwd", "priceZoomOut", "priceZoomIn"):
+        assert gone not in html  # scrolling and zooming are by trackpad, wheel or touch only
     app = (WEB_DIR / "app.js").read_text()
     candles = (WEB_DIR / "candles.js").read_text()
     assert "out.slice(-200)" not in app  # every kept candle can be reached, not just the newest 200
