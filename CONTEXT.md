@@ -303,3 +303,12 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   an hour unbroken recorded, so their shipped models stay as they are; a second recorder now runs for them
   (`scripts/collect_binance.py --symbols bnbusdt xrpusdt dogeusdt`); retrain with
   `scripts/build_live_models.py --symbols bnbusdt xrpusdt dogeusdt` once there are a few unbroken hours.
+- **0.5.10 (15 Dec): gated continuous training, six-coin soak.** `scripts/keep_training.py` (loop with
+  `--every-min`) trains a candidate on the newest unbroken stretch, holds back the last 30 minutes, scores
+  candidate and shipped model on them (`retrain.py`: up-or-down hits on moved rows, paired one-sided 5% test
+  and at least 0.2 points) and replaces a model only if it wins; a first pass kept BTC and SOL and replaced
+  ETH. Soak of every coin through the real server, 150 s each: forecasts from 12 s, 0 gaps or duplicates in
+  the chart points, no NaN or errors, coverage 0.90 to 0.93, forecast p50 0.47 to 0.52 ms, 12 of 12 rapid
+  coin switches right. Directional calls were 0 in every 150 s window (the rule needs enough confident, mostly
+  right guesses to meet the 0.75 target; it speaks later or not at all in quiet minutes).
+

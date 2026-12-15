@@ -361,7 +361,15 @@ caffeinate -dims python scripts/collect_binance.py --symbols btcusdt ethusdt   #
 python scripts/run_real.py --calm 4         # event study with the frozen rules in configs/events.yaml
 python scripts/build_real_demo.py           # put the recorded windows on the app's Real market page
 python scripts/build_live_models.py         # retrain the models live mode starts from
+python scripts/keep_training.py --every-min 120   # keep retraining from the recording, swap only if better
 ```
+
+`keep_training.py` trains a candidate on the newest unbroken recording and scores it against the shipped
+model on the last 30 minutes, which neither has seen (up or down, on rows where the price moved). It replaces
+a model only when the candidate is better by more than chance (a paired test) and by at least 0.2 points, so
+it can never ship a worse one. Live sessions also keep adapting on their own (recalibration, retraining on
+the last four minutes when an alarm fires, regime memory); the script keeps the model they start from fresh.
+A new shipped model reaches users with the next release.
 
 ## Repository map
 
@@ -370,9 +378,10 @@ src/suretick/        the library: data, features, models, conformal, monitors, s
 src/suretick/trust.py the trust layer (act / hold / stand down, remap adapter); forecasts.py reads forecast files
 src/suretick/live.py live mode (LiveEngine + the Binance stream); live_models/ holds its shipped models
 src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mode
+src/suretick/retrain.py  the rule that decides whether a retrained model replaces the shipped one
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
-tests/            153 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            156 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 
