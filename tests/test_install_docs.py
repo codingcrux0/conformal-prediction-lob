@@ -19,6 +19,7 @@ UNIX = [
     "suretick-env/bin/suretick serve",
 ]
 WINDOWS = [
+    "cd $HOME",
     "py -3 -m venv suretick-env",
     "suretick-env\\Scripts\\pip install -U suretick",
     "suretick-env\\Scripts\\suretick serve",
@@ -32,9 +33,9 @@ def test_readme_and_site_give_the_same_commands_for_every_system():
     for lines in (UNIX, WINDOWS):
         assert "\n".join(lines) in readme
         assert "\n".join(lines) in page  # the How page's install box
-    live, data = (page[page.index(f'id="{k}"') :][:900] for k in ("liveOffline", "dataOffline"))
+    live, data = (page[page.index(f'id="{k}"') :][:1600] for k in ("liveOffline", "dataOffline"))
     for box in (live, data):  # the "needs the app on your computer" boxes
-        assert UNIX[0] in box and UNIX[1] in box and WINDOWS[0] in box and WINDOWS[1] in box
+        assert UNIX[0] in box and UNIX[1] in box and WINDOWS[1] in box and WINDOWS[2] in box
 
 
 def test_the_app_script_offers_the_same_lines_for_windows_and_the_rest():

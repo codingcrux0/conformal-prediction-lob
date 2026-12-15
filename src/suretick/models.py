@@ -6,6 +6,8 @@ engine, conformal layer and evaluation treat them the same way.
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
@@ -29,6 +31,16 @@ def load_lightgbm():
     except (ImportError, OSError) as e:  # OSError: libomp / libgomp missing
         raise RuntimeError(f"{OMP_HINT} ({e})") from None
     return lightgbm
+
+
+@lru_cache(maxsize=1)
+def lightgbm_ready() -> bool:
+    """Whether LightGBM can be imported here (a Mac without `brew install libomp` cannot)."""
+    try:
+        load_lightgbm()
+    except RuntimeError:
+        return False
+    return True
 
 
 def _full_proba(probs: np.ndarray, seen: np.ndarray) -> np.ndarray:

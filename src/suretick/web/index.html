@@ -330,10 +330,11 @@ suretick-env/bin/suretick serve</code>
 suretick-env/bin/pip install -U suretick
 suretick-env/bin/suretick serve</code></pre>
           <h3 class="install-os">Windows (PowerShell or Command Prompt)</h3>
-          <pre><code>py -3 -m venv suretick-env
+          <pre><code>cd $HOME
+py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick
 suretick-env\Scripts\suretick serve</code></pre>
-          <p>Next time, run only the last line from the same folder. To update, run the middle line and then the last; the <code>-U</code> matters, because without it pip keeps an older copy. If your system says <code>No matching distribution found</code>, your Python is older than 3.9: install the newest from python.org. On a Mac, run <code>brew install libomp</code> once first.</p>
+          <p>Next time, run only the last line from the same folder (on Windows, <code>cd $HOME</code> first). To update, run the middle line and then the last; the <code>-U</code> matters, because without it pip keeps an older copy. If your system says <code>No matching distribution found</code>, your Python is older than 3.9: install the newest from python.org. On Windows, open PowerShell from the Start menu, not &ldquo;Run as administrator&rdquo; (an administrator window starts in <code>C:\Windows\System32</code>, where Windows refuses to create folders); <code>cd $HOME</code> moves you to your own folder. On a Mac, <code>brew install libomp</code> is optional: without it live mode still forecasts, but cannot retrain itself while running.</p>
           <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent).</p>
         </div>
       </section>
@@ -378,7 +379,8 @@ suretick-env\Scripts\suretick serve</code></pre>
 suretick-env/bin/pip install -U suretick
 suretick-env/bin/suretick live</code></pre>
         <p>On Windows (PowerShell or Command Prompt):</p>
-        <pre><code>py -3 -m venv suretick-env
+        <pre><code>cd $HOME
+py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick
 suretick-env\Scripts\suretick live</code></pre>
       </div>
@@ -499,7 +501,8 @@ suretick-env\Scripts\suretick live</code></pre>
 suretick-env/bin/pip install -U suretick
 suretick-env/bin/suretick serve</code></pre>
         <p>On Windows (PowerShell or Command Prompt):</p>
-        <pre><code>py -3 -m venv suretick-env
+        <pre><code>cd $HOME
+py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick
 suretick-env\Scripts\suretick serve</code></pre>
         <p>Or in a terminal: <code>suretick analyze your-book.csv</code>.</p>

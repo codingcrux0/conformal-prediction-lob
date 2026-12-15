@@ -37,24 +37,32 @@ suretick-env/bin/suretick serve
 **Windows** (PowerShell or Command Prompt):
 
 ```bat
+cd $HOME
 py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick
 suretick-env\Scripts\suretick serve
 ```
 
+On Windows, open PowerShell from the Start menu, not "Run as administrator": an administrator window starts in
+`C:\Windows\System32`, where Windows refuses to create folders (`Access is denied`). The first line, `cd $HOME`,
+moves you to your own folder either way (in Command Prompt use `cd %USERPROFILE%`).
+
 Your browser opens at `http://127.0.0.1:8000`. Press Ctrl+C in the terminal to stop it.
 
-* **Next time**, run only the last line (from the folder where you made `suretick-env`).
+* **Next time**, run only the last line (from the folder where you made `suretick-env`; on Windows, `cd $HOME` first).
 * **To update**, run only the middle line, then the last. The `-U` matters: without it pip keeps an old copy.
 * **If the `suretick` command is not found**, run it as `suretick-env/bin/python -m suretick serve`
   (Windows: `suretick-env\Scripts\python -m suretick serve`). That form needs nothing on your PATH.
-* **On macOS**, run `brew install libomp` once first (LightGBM needs it; without it the app still opens but
-  cannot train models).
+* **On macOS**, `brew install libomp` is optional. Without it, live mode still forecasts with the shipped
+  models, but it cannot retrain itself while running (the Live event log says so once).
 
 If the install fails:
 
 | You see | Cause | Fix |
 |---|---|---|
+| `Access is denied: 'C:\\Windows\\System32\\suretick-env'` (Windows) | PowerShell was opened as administrator, so the folder is made inside `C:\Windows\System32` | Close it, open PowerShell normally from the Start menu, and run all four lines again (the first, `cd $HOME`, moves you to your own folder) |
+| `The module 'suretick-env' could not be loaded` (Windows) | The environment was never created (the line above failed), so there is no `suretick-env\Scripts\pip` | Fix the error on the first line, then run the lines again in order |
+| `LightGBM could not load its OpenMP library` (older versions, Mac) | LightGBM needs `libomp`, which macOS does not include | Update (`suretick-env/bin/pip install -U suretick`): from 0.5.15 live mode works without it. Optional: `brew install libomp` to let it retrain |
 | `No matching distribution found for suretick` | Your Python is older than 3.9 (check `python3 --version`) | Install Python 3.12 from <https://www.python.org/downloads/> (Mac: or `brew install python`), then run the recipe again |
 | `command not found: python3` (Linux) | Python is not installed | `sudo apt install python3 python3-venv` (Debian, Ubuntu) or your system's equivalent |
 | `ensurepip is not available` or `No module named venv` (Linux) | The `venv` part of Python is a separate package | `sudo apt install python3-venv`, delete the `suretick-env` folder and run the recipe again |
@@ -110,7 +118,7 @@ git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev,research]"
-pytest                      # 207 tests
+pytest                      # 214 tests
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
 </details>
@@ -405,7 +413,7 @@ src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mo
 src/suretick/retrain.py  the rule that decides whether a retrained model replaces the shipped one
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners, check_install.py (the install test)
-tests/            207 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            214 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 

@@ -42,6 +42,7 @@ from .models import (
     Majority,
     RowPredictor,
     _full_proba,
+    lightgbm_ready,
     load_lightgbm,
     make_model,
     out_of_fold_proba,
@@ -50,6 +51,7 @@ from .monitors import CUSUM, KSMonitor, calibrate_arl0, mean_uncertainty
 from .online import OnlineFeatures
 from .ops import AuditLog, Webhook
 from .stream import StreamConfig, bank_pick
+from .treemodel import TextBooster
 
 MODEL_DIR = Path(__file__).parent / "live_models"
 FEED_URL = "wss://data-stream.binance.vision/stream?streams={symbol}@depth20@100ms"
@@ -86,9 +88,13 @@ class SavedModel:
         if self.kind == "majority":
             self.freq = np.asarray(d["freq"], dtype=float)
         else:
-            self.booster = load_lightgbm().Booster(model_str=d["booster"])
             self.classes = np.asarray(d["classes"], dtype=int)
-            self._row = RowPredictor(self.booster)
+            if lightgbm_ready():
+                self.booster = load_lightgbm().Booster(model_str=d["booster"])
+                self._row = RowPredictor(self.booster)
+            else:  # no OpenMP library (a Mac without libomp): read the model's text ourselves
+                self.booster = TextBooster(d["booster"])
+                self._row = self.booster.predict_row
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         if self.kind == "majority":
@@ -261,6 +267,7 @@ class LiveEngine:
         self.ks: KSMonitor | None = None
         self.pending: dict | None = None
         self.warm_retry_at = 0  # after a failed first training, no new attempt before this step
+        self._told_no_trainer = False  # said once that training is off (no OpenMP library)
         self.job: tuple[Future, dict] | None = None
         self.pool = ThreadPoolExecutor(max_workers=1) if background else None
         self.last_switch = self.last_perf_alarm = -(10**9)
@@ -474,12 +481,29 @@ class LiveEngine:
             fut = self.pool.submit(fn, *args)
         self.job = (fut, meta)
 
+    def _can_train(self, t: int, what: str) -> bool:
+        """Training needs LightGBM's OpenMP library. Without it (a Mac without `brew install libomp`),
+        say so once and carry on with the model we have, instead of failing every time."""
+        if lightgbm_ready():
+            return True
+        if not self._told_no_trainer:
+            self._told_no_trainer = True
+            self._event(
+                t,
+                "note",
+                f"{what} is off: LightGBM's OpenMP library is missing on this computer. The model keeps "
+                "forecasting. On a Mac, run `brew install libomp` and restart the app to turn it on.",
+            )
+        return False
+
     def _start_pending(self, t: int) -> None:
         job, cfg = self.pending, self.cfg
         self.pending = None
         if job["action"] == "recal":
             self._recalibrate(t)
             self._event(t, "recal", "Refreshed the calibration data")
+            return
+        if not self._can_train(t, "Retraining"):
             return
         cal = (t - cfg.h - cfg.r_cal, t - cfg.h)
         train = (cal[0] - cfg.embargo - cfg.r_fit, cal[0] - cfg.embargo)
@@ -542,6 +566,9 @@ class LiveEngine:
             self.theta = theta_balanced(self.move[self._rows(*train)])
             known = np.isfinite(self.move)
             self.y[known] = to_class(self.move[known], self.theta)
+        if not self._can_train(t, "Training the first model"):
+            self.warm_retry_at = t + WARM_RETRY_STEPS
+            return
         tr, ca = self._rows(*train), self._rows(*cal)
         self._event(t, "refit_start", "Training the first model on this stream")
         self._submit(

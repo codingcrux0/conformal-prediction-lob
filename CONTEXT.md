@@ -361,4 +361,16 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   guards for tabs and live polling; Stop no longer restarts when you return to the page; failed fetches show a
   message instead of a stuck button. Not done (noted): the trust adapter stops retrying after about 3,900 rows of
   one stand-down (changing it would move published trust numbers), `:has()` needs Firefox 121+, HEAD requests get 501.
+- **0.5.15 (15 Dec): Live works without OpenMP; Windows admin-folder error.** A friend's Mac (Python 3.9, no
+  Homebrew libomp) showed "LightGBM could not load its OpenMP library ... retrying in 1 s" forever, because the
+  shipped models are LightGBM text and even loading one needed the compiled library. New `treemodel.py`
+  (`TextBooster`) reads that text and evaluates the trees with numpy: identical probabilities to
+  `Booster.predict` (difference 0.0 on all six shipped models, with NaNs), about 75 us per row. `SavedModel` uses
+  LightGBM when it loads and `TextBooster` when not (`models.lightgbm_ready()`); the engine skips training when
+  LightGBM is missing and writes one "note" event ("Retraining is off ... brew install libomp") instead of failing
+  each time. Checked by running the real server with `sys.modules["lightgbm"] = None`: forecasts from 12 s.
+  Second report: a Windows PowerShell opened "as administrator" starts in `C:\Windows\System32`, so
+  `py -3 -m venv suretick-env` died with "Access is denied" and every later command cascaded. The Windows
+  recipe now starts with `cd $HOME` (README, How page, Live and Your-data boxes, the home card, tests), with a note
+  about administrator windows and two new troubleshooting rows. `brew install libomp` is now optional.
 

@@ -1307,7 +1307,7 @@ async function main() {
   // The same three lines as the install box on the How page, for the visitor's own system.
   const windows = /win/i.test(navigator.userAgentData?.platform || navigator.platform || "");
   const install = windows
-    ? "py -3 -m venv suretick-env\nsuretick-env\\Scripts\\pip install -U suretick\nsuretick-env\\Scripts\\suretick serve"
+    ? "cd $HOME\npy -3 -m venv suretick-env\nsuretick-env\\Scripts\\pip install -U suretick\nsuretick-env\\Scripts\\suretick serve"
     : "python3 -m venv suretick-env\nsuretick-env/bin/pip install -U suretick\nsuretick-env/bin/suretick serve";
   $("installCmd").textContent = install;
   $("copyInstall").addEventListener("click", async (e) => {
