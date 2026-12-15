@@ -424,3 +424,12 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   shape ids, every animation target exists, node ids in order, 17 renders compared by eye in LibreOffice (which does not
   play animations). **Not tested in PowerPoint itself** (not available here): open it once, click through, and tell me
   if PowerPoint asks to repair it or an animation misbehaves. The embedded fonts lack `→ µ ≈`, so the deck avoids them.
+- **Pitch deck, third version (15 Dec).** Owner: drop the question slide and slides that do not serve the pitch, use their
+  title fonts, fix overflow, better animations. Now 10 slides (title, problem, cost, how it works, demo, before/after,
+  honest numbers, what is different, roadmap, thank you); the question is asked aloud on the problem slide. Removed: the
+  question slide, solution (the demo shows it), team (names on the title), three appendix slides. Every text box is now
+  sized by measuring the text with the real font files, shrinking if needed (the build reports no slide overflows).
+  Titles use Playfair Display SemiBold and labels Josefin Sans SemiBold as stand-ins for the owner's Cariles and CS Stroud,
+  which are paid Envato fonts and are not on this Mac; both are embedded in the .pptx as uncompressed EOT, the same format
+  the template used for its own fonts. Swap in the real fonts when the owner provides the files. Still not opened in
+  PowerPoint itself.
