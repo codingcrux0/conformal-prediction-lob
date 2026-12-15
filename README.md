@@ -52,13 +52,15 @@ The app has six pages, one tab each along the top: **Home** (the landing page, w
 |---|---|
 | **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run shows **the market as candlesticks with the model's forecasts on top** (a triangle per forecast: right, wrong or not sure), a chart of what a trading desk would have done with and without the trust layer, and a contour map of coverage or accuracy over time. |
 | **Real market** | Recorded Bitcoin order books from Binance replayed through every approach, with the same candlestick and forecast chart: the newest clean sudden moves and calm stretches in the recording (`scripts/build_real_demo.py`). |
-| **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Three tabs: **Market** (the forecast on the left, with a live scorecard, and a candlestick chart on the right with forecast triangles, a crosshair, an order-book activity strip and zoom on both axes), **Accuracy** (headline tiles, a confusion matrix, answer-set sizes and 24 session statistics) and **Graphs** (coverage and accuracy, market-maker value, "not sure" share, answer-set mix, alarm levels, spread, book imbalance, the live order book and an event log), plus a CSV export. Charts grow to the right in real time (the last ten minutes, then they scroll). No account or key. |
+| **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Three tabs: **Market** (the forecast on the left, with a live scorecard, and a candlestick chart on the right with forecast triangles, a crosshair, an order-book activity strip and zoom on both axes), **Accuracy** (headline tiles, a confusion matrix, answer-set sizes and over 30 session statistics, including the up or down calls it made and how often they were right) and **Graphs** (coverage and accuracy, market-maker value, "not sure" share, answer-set mix, alarm levels, spread, book imbalance, the live order book and an event log), plus a CSV export. Charts grow to the right in real time (the last ten minutes, then they scroll). No account or key. |
 | **Your data** | Upload an order book CSV and get the same scoreboard and charts. |
 
 From the terminal:
 
 ```bash
-suretick live --symbol ethusdt         # the app, straight on the live page (BTC, ETH, SOL start instantly)
+suretick live --symbol ethusdt         # the app, straight on the live page (all six markets start within seconds)
+suretick live --call-target 0.8        # fewer, surer up/down calls (default 0.75)
+suretick serve --log-dir logs --webhook http://localhost:9000/hook   # audit log and alerts (see Operations)
 suretick sample-data book.csv          # an example order book CSV
 suretick analyze book.csv              # analyse an order book without the browser
 suretick sample-forecasts f.csv        # an example file of forecasts from some model
@@ -208,14 +210,17 @@ committing to one answer is 0.76 [0.69, 0.80] against 0.74 [0.69, 0.77]. Value i
 
 The forecast is three-way (down, flat or up over the next second), and on Bitcoin the mid price does
 not move at all in about half of all seconds, so one number hides three different claims.
-`scripts/check_accuracy.py` trains on 23.7 hours of unbroken recording and tests on the newest
-4 hours it never saw (Bitcoin, 15 Dec 2026), with the model live mode trains:
+`scripts/check_accuracy.py` trains on 25.4 hours of unbroken recording and tests on the newest
+4.2 hours it never saw (Bitcoin, 15 Dec 2026), with the model live mode trains:
 
-| Held-out test, Bitcoin | 20 min of training | 2 h | 23.7 h |
+| Held-out test, Bitcoin | 20 min of training | 2 h | 25.4 h |
 |---|---|---|---|
-| Top guess, three-way (flat is 49% of the rows) | 56.0% | 56.3% | **57.1%** |
-| Up vs down, on the rows where the price moved | 69.6% | 70.0% | **72.6%** |
-| Top guess, most confident 20% of forecasts | 66.1% | 68.1% | **71.0%** |
+| Top guess, three-way (flat is 41% of the rows) | 49.2% | 51.3% | **51.4%** |
+| Up vs down, on the rows where the price moved | 68.5% | 70.4% | **70.8%** |
+| Top guess, most confident 20% of forecasts | 58.2% | 61.1% | **59.6%** |
+
+(These move by a few points with the test window: an earlier window gave 57.1%, 72.6% and 71.0%.
+Rerun the script on your own recording before quoting a number.)
 
 When it commits to one answer, the commit layer holds the accuracy it promises (65% by default) and
 reached 80% on the calm real window above. A figure above 80% usually answers a different question,
@@ -225,6 +230,34 @@ three-way question, because none of the changes we tried reaches it on recorded 
 data adds about a point, more trees add nothing (40 trees score the same as 200), and a richer
 feature set (45 features) added 1.5 points in an offline test but would change every benchmark
 number above, so it is not shipped.
+
+### Directional calls: up or down, only when the model is very sure
+
+Live mode also issues **calls**: "up" or "down", made only when the model's lean is confident enough
+that the recent calls were right at least `--call-target` of the time (default 0.75; a rule like the
+commit rule above, but on the up-or-down lean, so a "flat" top guess never counts as a call). A call
+that ends with the price unchanged counts as a miss. `scripts/check_calls.py` measures what the rule
+can reach on held-out Bitcoin (the newest 4.2 hours, one second ahead):
+
+| Share of snapshots called | Calls per hour | Right | Right when the price moved |
+|---|---|---|---|
+| 20% | 7,200 | 65.7% | 82.6% |
+| 10% | 3,600 | 72.0% | 85.4% |
+| 5% | 1,800 | 74.2% | 84.8% |
+| 2% | 720 | 77.4% | 85.2% |
+| 1% | 360 | 76.8% | 84.0% |
+
+"Right when the price moved" leaves out the calls that ended flat. A flat outcome is neither a gain
+nor a loss before costs, but it still pays half the spread, so quote that column only with that
+sentence next to it. The strict column tops out in the mid-70s: no share of calls reached 80%, so
+`--call-target` values above about 0.77 make almost no calls on Bitcoin. In a live Bitcoin session
+(15 Dec 2026, about 3.5 minutes) the rule made 179 calls (3,137 an hour), 75.0% to 80.5% of them
+right as the session ran (104 and 179 calls), and 82–87% right when the price moved. A few
+minutes of calls is a small sample (plus or minus 6 points), so the Live page shows the count next to
+the rate. Shorter horizons make the strict number worse, not better, because the price rarely moves
+within 100 ms: at 300 ms the strict figure for the top 1% is 73.1% and at 100 ms it is 62.9%
+(`--horizons 1 3 10`), although "right when it moved" reaches 90–97% there, which is probably where
+many published 80%+ figures come from.
 
 ### The trust layer: what a desk does with a forecast that might be wrong
 
@@ -257,6 +290,10 @@ risk control, not a profit claim.
   (accuracy 0.621 vs 0.618; value +0.25 vs +0.23).
 * **Fewer false alarms cost some speed.** The error monitor now catches a harmful shift in
   14–24 s (it was about 10–16 s when it raised three times as many false alarms).
+* **The 90% promise is overall, not per class.** In a live Bitcoin session the coverage was 88%
+  when the price really went down, 97% when it stayed flat and 88% when it went up (the Live page
+  shows it under Session statistics): flat outcomes are over-covered, moves slightly under-covered.
+  A per-class (Mondrian) calibration would fix that and is not built yet.
 * **One-second direction is hard.** Our policies abstain 73–88% of the time in the
   simulations and 63–92% on Bitcoin. This project claims calibrated uncertainty, not
   trading profit.
@@ -303,6 +340,17 @@ The monitors run off the hot path: a KS check takes 1.4 ms and a domain-classifi
 (once) and adopting a remap takes about 2.3 s of one core (once per harmful shift); call
 `observe` from a worker thread if a pause that long is not acceptable.
 
+## Operations: log, alerts, metrics
+
+All optional and off by default; none of them can stop the forecasts (a failure is counted, never raised).
+
+| Need | How |
+|---|---|
+| **Audit log** | `suretick serve --log-dir logs` writes one JSON object per line (every chart point and every event) to `logs/suretick-<market>-<utc time>.jsonl`, flushed at once. |
+| **Alerts** | `--webhook URL` POSTs each event (alarm, retrain, model switch) as JSON `{"source", "version", "symbol", "event"}` from a background thread (3 s timeout, never on the forecasting path; http or https only). |
+| **Metrics** | `GET /api/live/metrics` is the live state in the Prometheus text format (coverage, accuracy, calls, per-class coverage, alarms, forecast time, counters of the log and webhook); `GET /api/health` returns `{"status": "ok", "version", "live"}`. |
+| **Call target** | `--call-target 0.8` (0.5 to 0.95) sets the accuracy the live up/down calls aim for; fewer calls, but surer ones. |
+
 ## Real data and live mode
 
 `scripts/collect_binance.py` records live Binance order books (top 20 levels every 100 ms;
@@ -321,9 +369,10 @@ python scripts/build_live_models.py         # retrain the models live mode start
 src/suretick/        the library: data, features, models, conformal, monitors, stream engine
 src/suretick/trust.py the trust layer (act / hold / stand down, remap adapter); forecasts.py reads forecast files
 src/suretick/live.py live mode (LiveEngine + the Binance stream); live_models/ holds its shipped models
+src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mode
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
-tests/            128 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            141 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 

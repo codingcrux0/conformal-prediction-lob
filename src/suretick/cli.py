@@ -23,6 +23,15 @@ def _add_server_options(p: argparse.ArgumentParser) -> None:
     p.add_argument("--host", default="127.0.0.1", help="default 127.0.0.1 (this computer only)")
     p.add_argument("--port", type=int, default=None, help="default 8000, or the next free one")
     p.add_argument("--no-browser", action="store_true", help="do not open a browser tab")
+    p.add_argument(
+        "--call-target",
+        type=float,
+        default=None,
+        metavar="0.75",
+        help="accuracy the live up/down calls aim for, 0.5 to 0.95 (higher: fewer calls; default 0.75)",
+    )
+    p.add_argument("--log-dir", default=None, help="write an audit log (JSON lines) of live sessions here")
+    p.add_argument("--webhook", default=None, help="POST each live event (alarm, retrain, switch) to a URL")
 
 
 def _print_scoreboard(payload: dict) -> None:
@@ -172,6 +181,19 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     from .server import serve
 
+    target = getattr(args, "call_target", None)
+    if target is not None and not 0.5 <= target <= 0.95:
+        print("error: --call-target must be between 0.5 and 0.95", file=sys.stderr)
+        return 2
+    hook = getattr(args, "webhook", None)
+    if hook:
+        from .ops import check_webhook_url
+
+        try:
+            check_webhook_url(hook)
+        except ValueError as e:
+            print(f"error: --webhook: {e}", file=sys.stderr)
+            return 2
     page = ""
     if args.cmd == "live":
         from .live import SYMBOLS
@@ -186,6 +208,9 @@ def main(argv: list[str] | None = None) -> int:
         open_browser=not getattr(args, "no_browser", False),
         page=page,
         fallback=getattr(args, "port", None) is None,
+        call_target=target,
+        log_dir=getattr(args, "log_dir", None),
+        webhook=hook,
     )
     return 0
 

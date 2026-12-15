@@ -4,6 +4,7 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
+from suretick.conformal import CommitControl
 from suretick.data.synthetic import generate, make_scenario
 from suretick.live import (
     LiveEngine,
@@ -183,3 +184,49 @@ def test_live_points_carry_book_activity_and_run_without_gaps(replay):
     assert all(p["act"] >= 0 for p in pts) and any(p["act"] > 0 for p in pts)
     # one point per second, none missing
     assert all(abs(b["s"] - a["s"] - 1) < 1e-6 for a, b in zip(pts, pts[1:]))
+
+
+def test_directional_calls_are_reported_and_consistent(replay):
+    eng, seen, _ = replay
+    c = eng.snapshot()["calls"]
+    assert c["target"] == 0.75 and c["made"] == eng.n_calls
+    if c["made"]:
+        assert 0 <= c["accuracy"] <= c["accuracy_when_moved"] <= 1  # leaving flat outcomes out only helps
+        assert abs((1 - c["share_flat"]) - eng.n_calls_moved / eng.n_calls) < 1e-3
+        assert c["per_hour"] > 0
+    cov = eng.snapshot()["coverage_by_class"]
+    assert len(cov) == 3 and all(v is None or 0 <= v <= 1 for v in cov)
+    assert int(eng.cov_by_class[:, 1].sum()) == eng.n  # each checked forecast is counted once
+    call = seen[8999]["forecast"]["call"]
+    assert call in (None, "up", "down")
+
+
+def test_a_higher_call_target_gives_a_stricter_rule():
+    rng = np.random.default_rng(0)
+    conf = rng.uniform(0.34, 0.9, 6000)
+    right = rng.uniform(size=6000) < conf  # a model whose confidence is honest
+    lam = {}
+    for target in (0.6, 0.85):
+        ctl = CommitControl(target=target)
+        for c, ok in zip(conf, right, strict=True):
+            ctl.update(float(c), bool(ok), False)
+        ctl.refresh()
+        lam[target] = ctl.lam
+    assert lam[0.85] > lam[0.6]  # the threshold on confidence rises with the target
+
+
+def test_sinks_hear_every_point_and_event_and_a_broken_one_is_dropped():
+    book = generate(make_scenario("concept_only", n_steps=5_000), seed=3)
+    eng = LiveEngine(tick=0.01, cfg=FAST, background=False, warmup=(3000, 1000))
+    heard, calls = [], {"bad": 0}
+
+    def bad(kind, record):
+        calls["bad"] += 1
+        raise RuntimeError("receiver is down")
+
+    eng.sinks += [lambda kind, record: heard.append(kind), bad]
+    bp, bs, ap, as_ = sides(book)
+    for t in range(len(book)):
+        eng.step(bp[t], bs[t], ap[t], as_[t])
+    assert heard.count("point") == eng.series_count and "event" in heard
+    assert calls["bad"] == 1 and len(eng.sinks) == 1  # dropped after its first failure, the stream went on

@@ -39,6 +39,7 @@ from .features import theta_balanced, to_class
 from .models import LightGBM, Majority, RowPredictor, load_lightgbm, make_model, out_of_fold_proba
 from .monitors import CUSUM, KSMonitor, calibrate_arl0, mean_uncertainty
 from .online import OnlineFeatures
+from .ops import AuditLog, Webhook
 from .stream import StreamConfig, bank_pick
 
 MODEL_DIR = Path(__file__).parent / "live_models"
@@ -49,6 +50,7 @@ FEED_FALLBACKS = (
     "wss://stream.binance.com:443/stream?streams={symbol}@depth20@100ms",
 )
 LEVELS = 5
+DEFAULT_CALL_TARGET = 0.75  # accuracy the directional-call rule aims for (flat outcomes count as misses)
 STEP_SECONDS = 0.1
 SYMBOLS = ("btcusdt", "ethusdt", "solusdt", "bnbusdt", "xrpusdt", "dogeusdt")
 CLASS_NAMES = ("down", "flat", "up")
@@ -217,6 +219,7 @@ class LiveEngine:
         capacity: int = 72_000,
         background: bool = True,
         warmup: tuple[int, int] = (5800, 1990),
+        call_target: float = DEFAULT_CALL_TARGET,
     ):
         self.cfg = cfg or StreamConfig()
         self.tick, self.theta, self.seed = tick, theta, seed
@@ -232,6 +235,7 @@ class LiveEngine:
         self.probs = np.full((capacity, 3), np.nan)
         self.sets = np.zeros((capacity, 3), dtype=bool)
         self.abstain = np.zeros(capacity, dtype=bool)
+        self.called = np.zeros(capacity, dtype=bool)  # a directional call was made on this forecast
         self.predicted = np.zeros(capacity, dtype=bool)
         self.base = self.t = 0
         self.first_valid: int | None = None
@@ -249,6 +253,12 @@ class LiveEngine:
         self.pool = ThreadPoolExecutor(max_workers=1) if background else None
         self.last_switch = self.last_perf_alarm = -(10**9)
         self.commit_ctl = CommitControl()
+        # Directional calls: up or down, made only when the model is very sure (README, "Calls").
+        self.call_target = call_target
+        self.call_ctl = CommitControl(target=call_target)
+        self.n_calls = self.n_calls_ok = self.n_calls_moved = self.n_calls_moved_ok = 0
+        self.cov_by_class = np.zeros((3, 2), dtype=int)  # per true class: covered, total
+        self.sinks: list = []  # callables (kind, record) told about every event and chart point
         self.events: deque[dict] = deque(maxlen=200)
         self.current: dict | None = None
         # running scores over every matured forecast, and over the last minute
@@ -304,18 +314,28 @@ class LiveEngine:
     def _compact(self) -> None:
         keep = self.C // 2
         drop = self.C - keep
-        for name in ("X", "mid", "half_spread", "move", "y", "probs", "sets", "abstain", "predicted"):
+        fill = {"y": -1, "sets": False, "abstain": False, "called": False, "predicted": False}
+        names = ("X", "mid", "half_spread", "move", "y", "probs", "sets", "abstain", "called", "predicted")
+        for name in names:
             arr = getattr(self, name)
             arr[:keep] = arr[drop:]
-            arr[keep:] = {"y": -1, "sets": False, "abstain": False, "predicted": False}.get(name, np.nan)
+            arr[keep:] = fill.get(name, np.nan)
         self.base += drop
 
     def _event(self, t: int, kind: str, text: str, **extra) -> None:
         self.counts[kind] = self.counts.get(kind, 0) + 1
         stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
-        self.events.append(
-            {"s": round(t * STEP_SECONDS, 1), "utc": stamp, "type": kind, "text": text, **extra}
-        )
+        rec = {"s": round(t * STEP_SECONDS, 1), "utc": stamp, "type": kind, "text": text, **extra}
+        self.events.append(rec)
+        self._tell("event", rec)
+
+    def _tell(self, kind: str, record: dict) -> None:
+        """Hand a record to the log and alert sinks. A sink that fails is dropped, never the stream."""
+        for sink in list(self.sinks):
+            try:
+                sink(kind, record)
+            except Exception:  # noqa: BLE001 - one broken sink must not stop the stream
+                self.sinks.remove(sink)
 
     # -------------------------------------------------------------------- step
     def step(self, bid_px, bid_sz, ask_px, ask_sz) -> None:
@@ -369,11 +389,13 @@ class LiveEngine:
         self.probs[i], self.sets[i], self.predicted[i] = p, s, True
         # The set keeps the coverage promise; the commit layer decides whether to act.
         self.abstain[i] = not self.commit_ctl.commits(float(p.max())) or not self.ess_ok
+        self.called[i] = self.call_ctl.commits(float(max(p[0], p[2]))) and self.ess_ok
         self.current = {
             "probs": p.round(4).tolist(),
             "set": [CLASS_NAMES[c] for c in np.flatnonzero(s)],
             "abstain": bool(self.abstain[i]),
             "guess": CLASS_NAMES[int(p.argmax())],
+            "call": (("down", "up")[int(p[2] > p[0])] if self.called[i] else None),
         }
 
     def _matured(self, tp: int) -> None:
@@ -382,6 +404,16 @@ class LiveEngine:
         covered, correct, abst = bool(s[y]), bool(p.argmax() == y), bool(self.abstain[j])
         self.aci.update(not covered)
         self.commit_ctl.update(float(p.max()), correct, not abst)
+        way = 2 if p[2] > p[0] else 0  # the up-or-down side the model leans to, whatever the top guess is
+        called, right = bool(self.called[j]), way == y  # a call that ends flat counts as a miss
+        self.call_ctl.update(float(max(p[0], p[2])), right, called)
+        if called:
+            self.n_calls += 1
+            self.n_calls_ok += right
+            if y != 1:
+                self.n_calls_moved += 1
+                self.n_calls_moved_ok += right
+        self.cov_by_class[int(y)] += (int(covered), 1)
         if self.cusum and self.cusum.update(1.0 - p[y]):
             self.last_perf_alarm = self.t
             busy = self.job is not None or (self.pending and self.pending["kind"] == "cusum")
@@ -606,29 +638,29 @@ class LiveEngine:
         if len(sec):
             o, h, lo = (round(float(v), 6) for v in (sec[0], sec.max(), sec.min()))
             ohl = {"o": o, "h": h, "l": lo}
-        self.series.append(
-            {
-                "s": round(t * STEP_SECONDS, 1),
-                "mid": round(float(mid), 6) if np.isfinite(mid) else None,
-                **ohl,
-                "acc": round(sum(c for _, c, _ in r) / len(r), 4) if enough else None,
-                "cov": round(sum(c for c, _, _ in r) / len(r), 4) if enough else None,
-                "value": round(float(self.value), 2),
-                "abst": round(sum(a for _, _, a in r) / len(r), 4) if enough else None,
-                "size": round(sum(self.recent_size) / len(self.recent_size), 3) if self.recent_size else None,
-                # Share of the last minute's forecasts with 0, 1, 2 and 3 answers (adds to 1).
-                "mix": [round(self.recent_size.count(k) / len(self.recent_size), 3) for k in range(4)]
-                if enough
-                else None,
-                "spread": round(2 * float(self.half_spread[self._i(t)]), 2),
-                "imb": round(self.imbalance, 3),
-                "act": round(self._activity, 4),
-                "cusum": round(self.cusum.S / self.cusum.threshold, 3) if self.cusum else None,
-                "ks": round(self.ks_stat / self.ks_limit, 3) if self.ks_stat is not None else None,
-                # The forecast whose outcome just arrived: when made, what it said, whether right.
-                **(self.last_call or {}),
-            }
-        )
+        point = {
+            "s": round(t * STEP_SECONDS, 1),
+            "mid": round(float(mid), 6) if np.isfinite(mid) else None,
+            **ohl,
+            "acc": round(sum(c for _, c, _ in r) / len(r), 4) if enough else None,
+            "cov": round(sum(c for c, _, _ in r) / len(r), 4) if enough else None,
+            "value": round(float(self.value), 2),
+            "abst": round(sum(a for _, _, a in r) / len(r), 4) if enough else None,
+            "size": round(sum(self.recent_size) / len(self.recent_size), 3) if self.recent_size else None,
+            # Share of the last minute's forecasts with 0, 1, 2 and 3 answers (adds to 1).
+            "mix": [round(self.recent_size.count(k) / len(self.recent_size), 3) for k in range(4)]
+            if enough
+            else None,
+            "spread": round(2 * float(self.half_spread[self._i(t)]), 2),
+            "imb": round(self.imbalance, 3),
+            "act": round(self._activity, 4),
+            "cusum": round(self.cusum.S / self.cusum.threshold, 3) if self.cusum else None,
+            "ks": round(self.ks_stat / self.ks_limit, 3) if self.ks_stat is not None else None,
+            # The forecast whose outcome just arrived: when made, what it said, whether right.
+            **(self.last_call or {}),
+        }
+        self.series.append(point)
+        self._tell("point", point)
         self._activity = 0.0
         self.series_count += 1
 
@@ -673,6 +705,21 @@ class LiveEngine:
             ),
         }
 
+    def _calls(self) -> dict:
+        """Directional calls: up or down, made only when the model is very sure (see ``call_target``)."""
+        hours = self.n * STEP_SECONDS / 3600
+        return {
+            "target": self.call_target,
+            "made": self.n_calls,
+            "per_hour": round(self.n_calls / hours) if hours > 0 and self.n else None,
+            "accuracy": round(self.n_calls_ok / self.n_calls, 4) if self.n_calls else None,
+            "accuracy_when_moved": (
+                round(self.n_calls_moved_ok / self.n_calls_moved, 4) if self.n_calls_moved else None
+            ),
+            "share_flat": round(1 - self.n_calls_moved / self.n_calls, 4) if self.n_calls else None,
+            "threshold": round(float(self.call_ctl.lam), 4) if np.isfinite(self.call_ctl.lam) else None,
+        }
+
     def snapshot(self, since: int = 0) -> dict:
         """Everything the live page shows; ``since`` = points the page already has."""
         i = self._i(self.t - 1) if self.t else 0
@@ -695,6 +742,10 @@ class LiveEngine:
             "abstention": round(self.n_abst / n, 4) if self.n else None,
             "commit_accuracy": round(self.n_commit_ok / self.n_commit, 4) if self.n_commit else None,
             "direction_accuracy": round(self.n_moved_ok / self.n_moved, 4) if self.n_moved else None,
+            "calls": self._calls(),
+            "coverage_by_class": [
+                round(float(c / n_c), 4) if n_c else None for c, n_c in self.cov_by_class.tolist()
+            ],
             "value_per_step": round(self.value / n, 4) if self.n else None,
             "model": self.head["name"] if self.head else None,
             "models": [h["name"] for h in self.heads],
@@ -752,8 +803,17 @@ def infer_tick_from_levels(prices: np.ndarray) -> float:
 class LiveRunner:
     """Streams one Binance symbol into a ``LiveEngine`` on a background thread."""
 
-    def __init__(self, symbol: str, url: str = FEED_URL):
+    def __init__(
+        self,
+        symbol: str,
+        url: str = FEED_URL,
+        call_target: float = DEFAULT_CALL_TARGET,
+        log_dir: str | None = None,
+        webhook: str | None = None,
+    ):
         self.symbol, self.url = symbol, url.format(symbol=symbol)
+        self.call_target, self.log_dir, self.webhook_url = call_target, log_dir, webhook
+        self.audit = self.webhook = None
         spare = [f.format(symbol=symbol) for f in FEED_FALLBACKS] if url == FEED_URL else []
         self.urls = [self.url, *spare]
         self._try = 0
@@ -779,6 +839,19 @@ class LiveRunner:
         with self.lock:
             if self.engine:
                 self.engine.close()
+            for sink in (self.audit, self.webhook):
+                if sink:
+                    sink.close()
+
+    def ops(self) -> dict:
+        """Counters of the optional log and webhook, for the metrics page."""
+        out = {}
+        if self.audit:
+            out["audit_lines_total"] = self.audit.lines
+        if self.webhook:
+            out.update(webhook_sent_total=self.webhook.sent, webhook_failed_total=self.webhook.failed)
+            out["webhook_dropped_total"] = self.webhook.dropped
+        return out
 
     def state(self, since: int = 0) -> dict:
         with self.lock:
@@ -790,6 +863,7 @@ class LiveRunner:
             "skipped_messages": self.skipped,
             "started_utc": self.started.strftime("%Y-%m-%d %H:%M UTC"),
             "shipped_model": self.shipped is not None,
+            "audit_log": str(self.audit.path) if self.audit else None,
             **snap,
         }
 
@@ -861,9 +935,15 @@ class LiveRunner:
     def _make_engine(self, prices: np.ndarray) -> None:
         with self.lock:
             if self.shipped:
-                self.engine = LiveEngine.from_saved(self.shipped)
+                self.engine = LiveEngine.from_saved(self.shipped, call_target=self.call_target)
             else:
-                self.engine = LiveEngine(infer_tick_from_levels(prices))
+                self.engine = LiveEngine(infer_tick_from_levels(prices), call_target=self.call_target)
+            if self.log_dir:
+                self.audit = AuditLog(self.log_dir, self.symbol)
+                self.engine.sinks.append(self.audit)
+            if self.webhook_url:
+                self.webhook = Webhook(self.webhook_url, self.symbol)
+                self.engine.sinks.append(self.webhook)
 
     async def _tick(self) -> None:
         """Step the engine on a 100 ms clock with the latest book (like the recorded data)."""

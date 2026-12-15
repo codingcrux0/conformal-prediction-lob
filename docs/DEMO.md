@@ -20,7 +20,7 @@ the right, with a triangle for each forecast. Hover for the exact bar; scroll or
 scale to zoom the price, scroll on the time row to show more or fewer candles, double-click an axis
 to reset. The strip under the candles is order-book activity, not traded volume (the feed has none).
 **Accuracy**: headline tiles, a confusion matrix (what happened vs the top guess), answer-set sizes,
-24 session statistics (including alarms, retrains, stored models, calibration size and processing
+over 30 session statistics (including the up or down calls it made and how often they were right, alarms, retrains, stored models, calibration size and processing
 time) and a CSV download of the whole session. **Graphs**: coverage and accuracy, market-maker
 value, "not sure" share, answer-set mix, how close the two alarms are to firing, spread, book
 imbalance, the order book as it is now and an event log. The numbers are live: do not quote any of

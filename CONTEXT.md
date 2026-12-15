@@ -278,3 +278,15 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   `.fc-call` now and a test guards the name. Checked in a real browser against live Binance: all six markets
   forecast within 12 to 14 s with no gaps in the points; tabs, arrow keys, zoom, hover, bucket and chart-type
   switches, Stop and Start, CSV export and the other pages ran with no console errors.
+- **0.5.8 (15 Dec): calls, operations, honest accuracy refresh.** `LiveEngine` now makes directional calls
+  (`call_ctl`, a second `CommitControl` on max(p_up, p_down), target `--call-target`, default 0.75; a call that
+  ends flat is a miss) and keeps per-true-class coverage; both are in the snapshot (`calls`,
+  `coverage_by_class`) and in new Session-statistics rows (no layout change). `ops.py` adds an audit log
+  (`--log-dir`, JSON lines, flushed per record), an alert webhook (`--webhook`, background thread, dropped on
+  failure) and `/api/live/metrics` (Prometheus text) plus `/api/health`. The engine tells its `sinks` about
+  every point and event; a failing sink is removed, never the stream. `scripts/check_calls.py` reproduces the
+  call table. Findings: strict call accuracy tops out in the mid-70s on BTC (no share reached 80%);
+  coverage is 88/97/88% for down/flat/up (marginal, not per-class); README accuracy numbers were refreshed
+  from `check_accuracy.py` on the newer 4.2 h test window (51.4% three-way, 70.8% up vs down, 59.6% top fifth).
+  Not built (needs new data or days): trade-flow features, futures lead-lag, fee- and queue-aware simulator,
+  deep-model baseline, public benchmark runs, per-class calibration.

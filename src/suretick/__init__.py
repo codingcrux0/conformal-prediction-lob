@@ -1,6 +1,6 @@
 """SureTick: calibrated order book forecasting under regime shifts."""
 
-__version__ = "0.5.7"
+__version__ = "0.5.8"
 
 
 def __getattr__(name: str):

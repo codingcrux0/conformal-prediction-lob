@@ -12,6 +12,8 @@ Routes
     POST /api/live/start     stream a Binance market: ?symbol=btcusdt (one at a time)
     /api/live/state          the live engine's state: ?since=<chart points already shown>
     /api/live/export.csv     the running session, one row per second, as a download
+    /api/live/metrics        the live state in the Prometheus text format (for monitoring systems)
+    /api/health              {"status": "ok", "version", "live"}: is the app up, and is a market streaming
     POST /api/live/stop      stop streaming
 """
 
@@ -86,9 +88,14 @@ class _Jobs:
 class _Live:
     """At most one live market at a time."""
 
-    def __init__(self) -> None:
+    def __init__(
+        self, call_target: float | None = None, log_dir: str | None = None, webhook: str | None = None
+    ) -> None:
         self.runner = None
         self.lock = threading.Lock()
+        self.options = {"log_dir": log_dir, "webhook": webhook}
+        if call_target is not None:
+            self.options["call_target"] = call_target
 
     def start(self, symbol: str) -> dict:
         from .live import LiveRunner
@@ -98,7 +105,7 @@ class _Live:
                 return self.runner.state()
             if self.runner is not None:
                 self.runner.stop()
-            self.runner = LiveRunner(symbol).start()
+            self.runner = LiveRunner(symbol, **self.options).start()
             return self.runner.state()
 
     def stop(self) -> None:
@@ -111,6 +118,19 @@ class _Live:
         with self.lock:
             runner = self.runner
         return runner.state(since) if runner else {"status": "stopped"}
+
+    def metrics(self) -> str:
+        from .ops import metrics_text
+
+        with self.lock:
+            runner = self.runner
+        if runner is None:
+            return metrics_text({"status": "stopped"})
+        return metrics_text(runner.state(), runner.ops())
+
+    def running(self) -> bool:
+        with self.lock:
+            return self.runner is not None and not self.runner._stop.is_set()
 
     def export(self) -> tuple[str, str] | None:
         with self.lock:
@@ -165,6 +185,10 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
                 except ValueError:
                     return self._json({"error": "since must be an integer"}, 400)
                 return self._json(live.state(since))
+            if url.path == "/api/health":
+                return self._json({"status": "ok", "version": __version__, "live": live.running()})
+            if url.path == "/api/live/metrics":
+                return self._send(200, live.metrics().encode(), "text/plain; version=0.0.4; charset=utf-8")
             if url.path == "/api/live/export.csv":
                 out = live.export()
                 if out is None:
@@ -280,8 +304,11 @@ def serve(
     open_browser: bool = True,
     page: str = "",
     fallback: bool = False,
+    call_target: float | None = None,
+    log_dir: str | None = None,
+    webhook: str | None = None,
 ) -> None:
-    jobs, live, notice = _Jobs(), _Live(), UpdateNotice()
+    jobs, live, notice = _Jobs(), _Live(call_target, log_dir, webhook), UpdateNotice()
     httpd = bind(host, port, make_handler(WEB_DIR, jobs, live, notice), fallback)
     url = f"http://{host}:{httpd.server_address[1]}/"
     print(f"suretick is running at {url}  (press Ctrl+C to stop)", flush=True)

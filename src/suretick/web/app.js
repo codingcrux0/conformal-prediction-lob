@@ -995,7 +995,7 @@ function renderLivePanels(s) {
   } else { sizes._donut = null; sizes.textContent = "Fills in once forecasts have been checked."; }
 
   // numbers behind it all
-  const m = s.monitors || {}, lat = s.latency_ms, k = s.counts || {};
+  const m = s.monitors || {}, lat = s.latency_ms, k = s.counts || {}, c = s.calls || {};
   const share = C.length ? C.map((r) => r.reduce((a, v) => a + v, 0)) : [];
   const rows = [
     ["Stream time", clock(s.seconds || 0)],
@@ -1006,6 +1006,11 @@ function renderLivePanels(s) {
     ["Top-guess accuracy", pct(s.accuracy)],
     ["Accuracy when it commits", pct(s.commit_accuracy)],
     ["Up or down right, when the price moved", pct(s.direction_accuracy)],
+    ["Up or down calls made", c.made == null ? "n/a" : `${num(c.made)}${c.per_hour == null ? "" : ` (${num(c.per_hour)} per hour)`}`],
+    ["Right when it calls", pct(c.accuracy)],
+    ["Right when it calls and the price moved", pct(c.accuracy_when_moved)],
+    ["Calls aim for", c.target == null ? "n/a" : `Right ≥ ${pct(c.target)}`],
+    ["Coverage when it was really down · flat · up", (s.coverage_by_class || []).map((v) => pct(v)).join(" · ") || "n/a"],
     ["Commit promise", m.commit_target == null ? "n/a" : `Right ≥ ${pct(m.commit_target)}`],
     ["Confidence needed to commit", m.commit_threshold == null ? "Not committing yet" : pct(m.commit_threshold)],
     ["“Not sure” share", pct(s.abstention)],
