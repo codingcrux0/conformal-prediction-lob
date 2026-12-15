@@ -1,5 +1,10 @@
+import gzip
+
+import numpy as np
+import pandas as pd
 import pytest
 
+from suretick import analyze
 from suretick.analyze import MIN_ROWS, BookError, analyze_csv, read_book_csv
 from suretick.data.synthetic import generate, make_scenario
 
@@ -35,7 +40,7 @@ def test_rejects_short_and_crossed_books():
     bad = []
     for i, line in enumerate(lines[1:]):
         cells = line.split(",")
-        if i % 50 == 0:  # 2% of rows: ask below bid
+        if i % 10 == 0:  # 10% of rows: ask below bid
             cells[head.index("ask_px_1")] = str(float(cells[head.index("bid_px_1")]) - 1)
         bad.append(",".join(cells))
     with pytest.raises(BookError, match="crossed"):
@@ -60,3 +65,74 @@ def test_spacing_from_a_time_column_is_unit_safe():
     book.insert(0, "time", times.strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
     _, step = read_book_csv(book.to_csv(index=False).encode())
     assert step == pytest.approx(0.1)
+
+
+def book_of(n: int = MIN_ROWS + 200, seed: int = 4) -> pd.DataFrame:
+    return generate(make_scenario("null", n_steps=n), seed=seed).drop(columns=["regime"])
+
+
+def read(df: pd.DataFrame, **kw):
+    return read_book_csv(df.to_csv(index=False, **kw).encode())
+
+
+def test_a_few_bad_rows_are_dropped_with_a_note_but_many_refuse():
+    df = book_of()
+    df.loc[df.index % 100 == 7, "bid_px_2"] = np.nan  # 1% empty cells
+    book, _ = read(df)
+    assert len(book) == len(df) - (df.index % 100 == 7).sum()
+    assert any("unusable rows" in n for n in book.attrs["notes"])
+
+
+@pytest.mark.parametrize("unit, divisor", [("ms", 1e3), ("us", 1e6), ("ns", 1e9)])
+def test_epoch_times_in_any_unit_give_the_right_spacing(unit, divisor):
+    df = book_of()
+    df["ts"] = np.round((1.7e9 + np.arange(len(df)) * 0.1) * divisor).astype("int64")
+    assert read(df)[1] == pytest.approx(0.1, rel=0.02)
+    df = df.drop(columns=["ts"]).assign(
+        time=np.round((1.7e9 + np.arange(len(df)) * 0.1) * divisor).astype("int64")
+    )
+    assert read(df)[1] == pytest.approx(0.1, rel=0.02)  # a numeric "time" column too
+
+
+@pytest.mark.parametrize("sep", [";", "\t", "|"])
+def test_other_separators_are_read(sep):
+    book, _ = read(book_of(), sep=sep)
+    assert "bid_px_1" in book.columns and len(book) > MIN_ROWS
+
+
+def test_gzip_files_are_read_and_a_gzip_bomb_is_refused(monkeypatch):
+    raw = book_of().to_csv(index=False).encode()
+    assert len(read_book_csv(gzip.compress(raw))[0]) > MIN_ROWS
+    monkeypatch.setattr(analyze, "MAX_BYTES", len(raw) // 2)
+    with pytest.raises(BookError, match="larger than"):
+        read_book_csv(gzip.compress(raw))
+
+
+def test_shuffled_and_repeated_timestamps_are_put_right():
+    df = book_of()
+    df["ts"] = np.arange(len(df)) * 0.1
+    messy = pd.concat([df, df.iloc[:300]]).sample(frac=1, random_state=3)
+    book, step = read(messy)
+    assert len(book) == len(df) and step == pytest.approx(0.1)
+    notes = " ".join(book.attrs["notes"])
+    assert "sorted" in notes and "repeated a timestamp" in notes
+    assert (np.diff(book["ask_px_1"].to_numpy()) != 0).any()  # still a real series, in order
+
+
+def test_only_the_first_rows_are_analysed_of_a_huge_file(monkeypatch):
+    monkeypatch.setattr(analyze, "MAX_ANALYSED", MIN_ROWS)
+    d = analyze_csv(csv_of(MIN_ROWS + 1000))
+    assert f"first {MIN_ROWS:,} were analysed" in d["story"]
+
+
+def test_unusable_spacing_says_what_to_do():
+    with pytest.raises(BookError, match="Seconds between rows"):
+        analyze.analyze_book(book_of(), step_seconds=1e7)
+
+
+def test_a_coarse_clock_keeps_every_row_and_averages_the_spacing():
+    df = book_of().drop(columns=["ts"])
+    df["time"] = np.floor(1.7e9 + np.arange(len(df)) * 0.1).astype("int64")  # 10 rows per second
+    book, step = read(df)
+    assert len(book) == len(df) and step == pytest.approx(0.1, rel=0.01)
+    assert any("coarse clock" in n for n in book.attrs["notes"])

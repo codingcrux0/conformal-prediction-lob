@@ -290,3 +290,16 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   from `check_accuracy.py` on the newer 4.2 h test window (51.4% three-way, 70.8% up vs down, 59.6% top fifth).
   Not built (needs new data or days): trade-flow features, futures lead-lag, fee- and queue-aware simulator,
   deep-model baseline, public benchmark runs, per-class calibration.
+- **0.5.9 (15 Dec): uploads that survive real files.** Stress test of `analyze.py` with about 45 messy variants of a
+  recorded book found and fixed: epoch ms/us/ns timestamps (read as 100 s apart, or refused), a numeric `time`
+  column (crashed with a raw error), semicolon/tab files ("missing columns"), `.gz` files, shuffled or repeated
+  timestamps (analysed as garbage), a coarse clock (many rows per second), 1% bad rows refused (now up to 5%
+  dropped, with a note in the story) and 500,000-row files that would have run about 25 minutes (now the first
+  50,000 rows, about 2 to 3 minutes). Any engine error during an analysis now reaches the page as a plain
+  `BookError`. Checked end to end through the real server and a real browser (gzip, semicolons, shuffled,
+  epoch ms). Also tested: one model trained on BTC+ETH+SOL together versus one per coin, on each coin's newest
+  4 h: pooled was equal or slightly worse (BTC top-2% calls 74.8% vs 77.4% strict), so models stay per coin.
+  SOL's 75% three-way is the flat class (it rarely moves in 100 ms), not skill. BNB, XRP and DOGE have under
+  an hour unbroken recorded, so their shipped models stay as they are; a second recorder now runs for them
+  (`scripts/collect_binance.py --symbols bnbusdt xrpusdt dogeusdt`); retrain with
+  `scripts/build_live_models.py --symbols bnbusdt xrpusdt dogeusdt` once there are a few unbroken hours.

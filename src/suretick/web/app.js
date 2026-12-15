@@ -687,7 +687,7 @@ function setupUpload() {
       btn.disabled = false;
       return;
     }
-    msg.textContent = res.status === 409 ? "Another job is running; try again in a minute." : "Analysing. This takes about a minute for 30,000 rows.";
+    msg.textContent = res.status === 409 ? "Another job is running; try again in a minute." : "Analysing. This takes about a minute for 25,000 rows, and a few minutes at most.";
     if (res.status !== 409) {
       const result = await pollJob(msg, "Done. Scroll down for the results.");
       if (result) {

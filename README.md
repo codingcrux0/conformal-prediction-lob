@@ -53,7 +53,7 @@ The app has six pages, one tab each along the top: **Home** (the landing page, w
 | **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run shows **the market as candlesticks with the model's forecasts on top** (a triangle per forecast: right, wrong or not sure), a chart of what a trading desk would have done with and without the trust layer, and a contour map of coverage or accuracy over time. |
 | **Real market** | Recorded Bitcoin order books from Binance replayed through every approach, with the same candlestick and forecast chart: the newest clean sudden moves and calm stretches in the recording (`scripts/build_real_demo.py`). |
 | **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Three tabs: **Market** (the forecast on the left, with a live scorecard, and a candlestick chart on the right with forecast triangles, a crosshair, an order-book activity strip and zoom on both axes), **Accuracy** (headline tiles, a confusion matrix, answer-set sizes and over 30 session statistics, including the up or down calls it made and how often they were right) and **Graphs** (coverage and accuracy, market-maker value, "not sure" share, answer-set mix, alarm levels, spread, book imbalance, the live order book and an event log), plus a CSV export. Charts grow to the right in real time (the last ten minutes, then they scroll). No account or key. |
-| **Your data** | Upload an order book CSV and get the same scoreboard and charts. |
+| **Your data** | Upload an order book CSV and get the same scoreboard and charts. It copes with the usual mess: comma, semicolon or tab separated, `.csv.gz`, timestamps in seconds, milliseconds, microseconds or nanoseconds (or dates), rows out of order or repeated, a few empty or crossed rows (dropped, and the page says so), any number of levels from one to twenty, any price scale. Files over 50,000 rows use their first 50,000. Anything it cannot use gets a plain-words reason. |
 
 From the terminal:
 
@@ -372,7 +372,7 @@ src/suretick/live.py live mode (LiveEngine + the Binance stream); live_models/ h
 src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mode
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners
-tests/            141 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/             tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 

@@ -490,7 +490,7 @@ suretick serve</code></pre>
       </div>
       <form id="upload" class="run glass-surface controls-inline" hidden>
         <label for="file">Order book CSV</label>
-        <input id="file" type="file" accept=".csv,text/csv" required>
+        <input id="file" type="file" accept=".csv,.gz,text/csv,application/gzip" required>
         <label for="step">Seconds between rows</label>
         <input id="step" type="number" min="0.001" step="any" placeholder="From the file">
         <button type="submit" id="uploadBtn">Analyse</button>
@@ -499,7 +499,7 @@ suretick serve</code></pre>
       <p id="sampleRow" class="intro small" hidden>No file at hand? <a href="api/sample.csv">Download a sample order book</a> (simulated, 26,000 rows) and upload it.</p>
       <details class="format glass-surface">
         <summary>CSV format</summary>
-        <p>One row per snapshot, evenly spaced in time, oldest first. Columns <code>bid_px_1, bid_sz_1, ask_px_1, ask_sz_1</code> for the best level, then <code>_2</code>, <code>_3</code> and so on for deeper levels (one level is enough). An optional <code>ts</code> column (seconds) or <code>time</code> column (a date-time) tells us the spacing. At least 12,000 rows: the first 30% train the model, the next 10% calibrate it, and the rest is replayed.</p>
+        <p>One row per snapshot, evenly spaced in time, oldest first. Columns <code>bid_px_1, bid_sz_1, ask_px_1, ask_sz_1</code> for the best level, then <code>_2</code>, <code>_3</code> and so on for deeper levels (one level is enough). An optional <code>ts</code> column (seconds, or epoch milliseconds, microseconds or nanoseconds) or <code>time</code> column (a date-time) tells us the spacing; rows are put in time order. Comma, semicolon or tab separated, and a <code>.csv.gz</code> works too. At least 12,000 rows: the first 30% train the model, the next 10% calibrate it, and the rest is replayed (at most the first 50,000 rows, which takes about two minutes).</p>
       </details>
     </section>
 
