@@ -67,6 +67,8 @@ def test_live_engine_reports_the_detail_panels(replay):
     assert np.sum(s["confusion"]) == s["matured"] == sum(s["set_sizes"])
     assert s["book"]["bids"][0][0] < s["book"]["asks"][0][0] and len(s["book"]["bids"]) == 5
     assert 0 < s["latency_ms"]["mean"] <= s["latency_ms"]["p99"]
+    assert 0 < s["latency_ms"]["forecast_us_p50"] <= s["latency_ms"]["forecast_us_p99"]
+    assert 0.5 < s["direction_accuracy"] <= 1  # up vs down, when the price moved
     assert s["monitors"]["cusum_limit"] > 0 and s["monitors"]["calibration_size"] > 0
     point = eng.series[-1]
     assert {"abst", "size", "spread", "imb", "cusum", "ks"} <= set(point)

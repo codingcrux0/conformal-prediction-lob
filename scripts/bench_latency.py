@@ -3,10 +3,10 @@
     python scripts/bench_latency.py --n 5000
 
 Hot path for one new snapshot: incremental features (``OnlineFeatures``), LightGBM class
-probabilities, then the conformal set (q_hat lookup, weighted by a density ratio, the
-most expensive case). Monitors run off the hot path and are timed separately, and so is the
-trust layer (``decide`` on the hot path, ``observe`` when a label matures, plus its one-off
-costs: start-up, and adopting a remap after a harmful shift).
+probabilities (``RowPredictor``, one row through the C interface), then the conformal set
+(q_hat lookup, weighted by a density ratio, the most expensive case). Monitors run off the hot path
+and are timed separately, and so is the trust layer (``decide`` on the hot path, ``observe`` when a
+label matures, plus its one-off costs: start-up, and adopting a remap after a harmful shift).
 """
 
 from __future__ import annotations
@@ -22,7 +22,8 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 from suretick.conformal import Calibrator, DensityRatio, lac_scores  # noqa: E402
 from suretick.data.synthetic import generate, make_scenario  # noqa: E402
 from suretick.experiment import prepare  # noqa: E402
-from suretick.models import make_model  # noqa: E402
+from suretick.live import live_model  # noqa: E402
+from suretick.models import RowPredictor  # noqa: E402
 from suretick.monitors import DomainAUCMonitor, KSMonitor  # noqa: E402
 from suretick.online import OnlineFeatures  # noqa: E402
 from suretick.stream import StreamConfig  # noqa: E402
@@ -42,13 +43,11 @@ def main() -> None:
     sc = make_scenario("both")
     book = generate(sc, 0)
     P = prepare(book, cfg, 5800, 1990, sc.shifts())
-    model = make_model("lightgbm").fit(P.X[P.train], P.y[P.train])
-    booster = model.model_.booster_
+    model = live_model(cfg).fit(P.X[P.train], P.y[P.train])  # the model live mode trains
+    predict_row = RowPredictor(model.model_.booster_)
     calib = Calibrator(lac_scores(model.predict_proba(P.X[P.cal]), P.y[P.cal]))
     dr = DensityRatio().fit(P.X[P.cal], P.X[P.start : P.start + cfg.window])
     w_calib = Calibrator(calib.sorted_scores, dr(P.X[P.cal]))
-    coef = dr.clf_[-1].coef_[0] / dr.clf_[0].scale_
-    icpt = dr.clf_[-1].intercept_[0] - coef @ dr.clf_[0].mean_
 
     side = {
         s: book[[f"{s}_{i}" for i in range(1, 6)]].to_numpy()
@@ -62,9 +61,9 @@ def main() -> None:
         t0 = time.perf_counter()
         x = online.update(side["bid_px"][t], side["bid_sz"][t], side["ask_px"][t], side["ask_sz"][t])[None]
         t1 = time.perf_counter()
-        p = booster.predict(x)[0]
+        p = predict_row(x[0])
         t2 = time.perf_counter()
-        w = float(np.clip(np.exp(x[0] @ coef + icpt) * dr.prior_, dr.lo, dr.hi))
+        w = dr.row(x[0])
         s = (1.0 - p) <= w_calib.q_hat(0.1, w)
         t3 = time.perf_counter()
         t_feat.append(t1 - t0)

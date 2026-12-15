@@ -227,6 +227,26 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   statistics list are built once and only change text. Cards on the live page have no backdrop blur (a blur over
   content that changes every second flickers). Headless Chrome showed no blank frames either before or after,
   so this was checked by DOM changes (zero node changes per tick) rather than by eye.
+* **Speed, accuracy and Real market refresh (15 Dec, 0.5.5)**:
+  - Latency. `Booster.predict` costs ~40 µs per call whatever the model size; `models.RowPredictor` calls LightGBM's
+    single-row C interface (~4-5 µs, same numbers, falls back to `Booster.predict` if the call is missing).
+    `OnlineFeatures` uses running sums (11.8 -> 6.7 µs), `DensityRatio.row` replaces the sklearn pipeline per row,
+    and live mode trains 40 trees at learning rate 0.15 (`live.live_model`; same accuracy as 200 at 20 min, 1 h
+    and 2 h of data, checked with `scripts/check_accuracy.py` style held-out tests). Hot path: P50 16 µs
+    (was 45), P99 26 µs on a quiet M4 (was 57). The live page now reports snapshot-to-forecast time separately
+    from the whole step (the KS drift check adds ~1 ms once a second to the mean).
+  - Accuracy. Held-out Bitcoin (newest 4 h, trained on 23.7 h before): three-way 57.1%, up vs down when the
+    price moved 72.6%, most confident fifth 71.0%. 80% three-way is not reachable on raw one-second labels;
+    the README explains this and the Live page shows "Up or down right, when the price moved". Shipped models
+    train on the newest unbroken stretch (`scripts/build_live_models.py --train-min`), not 20 minutes.
+    A 45-feature set scored +1.5 points offline but was not shipped (it changes every benchmark number).
+  - Live charts: the rate charts need 100 snapshots of book history before the first forecast (10 s), one more
+    second to check it and 2 s of checked forecasts, so ~13 s; the cards now count down instead of staying empty.
+  - Real market page: newest clean windows (2 sudden moves, 2 calm stretches, all 14 Dec) from
+    `scripts/build_real_demo.py`; the scheduled releases (4, 9, 10 Dec) were skipped by the gap rule because the
+    laptop slept while recording.
+  - BNB, XRP and DOGE used to wait ~14 minutes ("learned from the stream"); they now ship models trained on a
+    45-minute recording made on 15 Dec.
 * **Stale servers cause "disappearing graphs" (14 Dec, 0.5.4)**: a `suretick serve` left running keeps the Python
   it started with, so the footer, tab order and page code stay old until it is restarted. The user's blinking
   charts and old tab order were version 0.5.1 still running; `pip install -U suretick` then restart fixes it.

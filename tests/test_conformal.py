@@ -116,3 +116,14 @@ def test_commit_decisions_never_look_ahead():
     y2[5000:] = (y2[5000:] + 1) % 3  # change every label from 5000 on
     other = commit_decisions(probs, y2, 0, len(y), h=10)
     assert (base[:5010] == other[:5010]).all()  # labels at 5000+ are unknown before 5010
+
+
+def test_density_ratio_single_row_matches_the_batch_call():
+    rng = np.random.default_rng(3)
+    cal, now = rng.normal(size=(400, 4)), rng.normal(loc=0.6, size=(300, 4))
+    dr = DensityRatio().fit(cal, now)
+    extremes = [np.full((1, 4), 40.0), np.full((1, 4), -40.0)]  # where the weight is clipped
+    probe = np.vstack([cal[:30], now[:30], *extremes])
+    batch = dr(probe)
+    rows = np.array([dr.row(x) for x in probe])
+    np.testing.assert_allclose(rows, batch, rtol=1e-9)

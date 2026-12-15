@@ -51,7 +51,7 @@ The app has six pages, one tab each along the top: **Home** (the landing page, w
 | Page | What you see |
 |---|---|
 | **Simulations** | Five markets with changes injected at known times; four approaches compared; run any random seed. Each run shows **the market as candlesticks with the model's forecasts on top** (a triangle per forecast: right, wrong or not sure), a chart of what a trading desk would have done with and without the trust layer, and a contour map of coverage or accuracy over time. |
-| **Real market** | Recorded Bitcoin order books from Binance replayed through every approach, with the same candlestick and forecast chart. |
+| **Real market** | Recorded Bitcoin order books from Binance replayed through every approach, with the same candlestick and forecast chart: the newest clean sudden moves and calm stretches in the recording (`scripts/build_real_demo.py`). |
 | **Live** | The whole system on Binance right now: a forecast every 100 ms, checked one second later, adapting as the market moves. Charts grow to the right in real time (the last ten minutes, then they scroll), including live candlesticks with forecast triangles, the live order book, a confusion matrix, monitor levels, answer-set sizes, 24 session statistics and a CSV export. No account or key. |
 | **Your data** | Upload an order book CSV and get the same scoreboard and charts. |
 
@@ -130,7 +130,7 @@ order book ─► features ─► LightGBM ─► conformal answer set ─► fo
 | **Regime memory.** A bank of past models and instant switching. | A returning regime is fixed in seconds instead of minutes (the delay of retraining on fresh labels). |
 | **Thresholds that respect the data.** Alarm limits come from the data's own autocorrelation and from how uncertain the error baseline is. | A textbook KS test fires on 97% of checks in a calm market. Ours: about one false error alarm per hour. |
 | **A market-maker score.** Forecast quality as adverse-selection ticks. | Turns "accuracy" into the quantity a trading desk cares about. |
-| **Live, with the same guarantees.** The full system on a real exchange feed. Features, model and conformal set take 0.06 ms (P99); the whole live step, monitors included, about 0.3 ms alone and up to about 1 ms on a busy laptop, against a 100 ms feed interval. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
+| **Live, with the same guarantees.** The full system on a real exchange feed. Features, model and conformal set take 0.016 ms (median) and 0.026 ms (P99) on a quiet machine; the whole live step, monitors included, about 0.3 ms alone and up to about 1 ms on a busy laptop, against a 100 ms feed interval. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
 | **A trust layer for any model.** `TrustLayer` turns any forecaster's probabilities into *act*, *hold* or *stand down*, notices when the model has broken, and tries a small, tested correction instead of waiting for a full retrain (details: [`docs/TRUST.md`](docs/TRUST.md)). | A desk can keep its own model and still get the safety net. A model that is never updated lost 0.98 ticks per step after a rules change when acted on blindly; with the layer it earned +0.22. |
 | **No leakage by construction.** Labels reach every learner only after they settle; splits are purged with an embargo. | Prevents the silent look-ahead bugs that fake most backtests. Tests enforce it, live mode included. |
 
@@ -204,6 +204,28 @@ committing to one answer is 0.76 [0.69, 0.80] against 0.74 [0.69, 0.77]. Value i
 **Live:** a 26-minute live session on Bitcoin (4 Dec 2026, learned from the stream) checked
 7,680 forecasts and held 89.9% coverage, with 69% accuracy when it committed to one answer.
 
+### What "accuracy" means here, and why it is not 80%
+
+The forecast is three-way (down, flat or up over the next second), and on Bitcoin the mid price does
+not move at all in about half of all seconds, so one number hides three different claims.
+`scripts/check_accuracy.py` trains on 23.7 hours of unbroken recording and tests on the newest
+4 hours it never saw (Bitcoin, 15 Dec 2026), with the model live mode trains:
+
+| Held-out test, Bitcoin | 20 min of training | 2 h | 23.7 h |
+|---|---|---|---|
+| Top guess, three-way (flat is 49% of the rows) | 56.0% | 56.3% | **57.1%** |
+| Up vs down, on the rows where the price moved | 69.6% | 70.0% | **72.6%** |
+| Top guess, most confident 20% of forecasts | 66.1% | 68.1% | **71.0%** |
+
+When it commits to one answer, the commit layer holds the accuracy it promises (65% by default) and
+reached 80% on the calm real window above. A figure above 80% usually answers a different question,
+such as up vs down only, a long horizon, or a wide flat band where "flat" is most of the data, so
+compare label definitions before comparing percentages. We do not claim 80% on the raw one-second
+three-way question, because none of the changes we tried reaches it on recorded Binance books: more training
+data adds about a point, more trees add nothing (40 trees score the same as 200), and a richer
+feature set (45 features) added 1.5 points in an offline test but would change every benchmark
+number above, so it is not shipped.
+
 ### The trust layer: what a desk does with a forecast that might be wrong
 
 Full write-up with all scenarios: [`docs/TRUST.md`](docs/TRUST.md). A model that is never
@@ -265,10 +287,10 @@ Order book features are autocorrelated, so tests that assume independent rows ar
 
 | Hot path, per snapshot | P50 | P99 |
 |---|---|---|
-| Incremental features | 0.014 ms | 0.017 ms |
-| LightGBM probabilities | 0.028 ms | 0.036 ms |
-| Weighted conformal set | 0.004 ms | 0.006 ms |
-| **Total** | **0.045 ms** | **0.057 ms** (budget: 1 ms) |
+| Incremental features | 0.008 ms | 0.013 ms |
+| LightGBM probabilities (one row, C interface) | 0.006 ms | 0.011 ms |
+| Weighted conformal set | 0.002 ms | 0.004 ms |
+| **Total** | **0.016 ms** | **0.026 ms** (budget: 1 ms) |
 | Trust layer: `decide` (each forecast) | 0.016 ms | 0.078 ms |
 | Trust layer: `observe` (each label) | 0.019 ms | 0.288 ms |
 

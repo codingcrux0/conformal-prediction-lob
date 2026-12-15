@@ -947,12 +947,14 @@ function renderLivePanels(s) {
     ["Coverage level now (alpha)", s.alpha_t == null ? "n/a" : s.alpha_t.toFixed(3)],
     ["Top-guess accuracy", pct(s.accuracy)],
     ["Accuracy when it commits", pct(s.commit_accuracy)],
+    ["Up or down right, when the price moved", pct(s.direction_accuracy)],
     ["Commit promise", m.commit_target == null ? "n/a" : `Right ≥ ${pct(m.commit_target)}`],
     ["Confidence needed to commit", m.commit_threshold == null ? "Not committing yet" : pct(m.commit_threshold)],
     ["“Not sure” share", pct(s.abstention)],
     ["Price went down / flat / up", tot ? share.map((v) => pct(v / total)).join(" · ") : "n/a"],
     ["Flat band (ticks)", s.theta == null ? "n/a" : String(s.theta)],
-    ["Whole-step time (mean)", lat ? lat.mean.toFixed(2) + " ms" : "n/a"],
+    ["Forecast time: snapshot to forecast (median, 99%)", lat && lat.forecast_us_p50 != null ? `${lat.forecast_us_p50.toFixed(0)} µs, ${lat.forecast_us_p99.toFixed(0)} µs` : "n/a"],
+    ["Whole step incl. drift checks (mean)", lat ? lat.mean.toFixed(2) + " ms" : "n/a"],
     ["Whole-step time (99th pct)", lat ? lat.p99.toFixed(2) + " ms" : "n/a"],
     ["Input monitor (KS)", m.ks == null ? "n/a" : `${m.ks.toFixed(3)} of ${m.ks_limit.toFixed(3)}`],
     ["Error monitor (CUSUM)", m.cusum == null ? "n/a" : `${m.cusum.toFixed(1)} of ${m.cusum_limit.toFixed(1)}`],
@@ -1017,6 +1019,15 @@ const LIVE_HOSTS = ["l-rate", "l-price", "l-value", "l-abst", "l-size", "l-mon",
 const LIVE_CANDLES = 60;
 const LIVE_WINDOW_MIN = 10;  // the live charts show the last ten minutes and scroll once that is full
 
+// Why a chart has no data yet. A ready model still needs 10 s of order book for its averages, one second for its
+// first forecast to come true, and 2 s of checked forecasts: 13 s in all, so say how long is left.
+const WARM_STEPS = 130;
+function waitText(s) {
+  if (s.learning) return "Starts once the model has learned this market and begins forecasting.";
+  const left = Math.ceil(Math.max(0, WARM_STEPS - (s.steps || 0)) / 10);
+  return left > 0 ? `Warming up: the first forecasts are checked in about ${left} s.` : "Appears once forecasts have been checked.";
+}
+
 function renderLiveCharts() {
   const s = state.live.last, all = state.live.points;
   if (!s || all.length < 2) {  // nothing to draw yet: say so, rather than showing empty boxes
@@ -1041,7 +1052,7 @@ function renderLiveCharts() {
     { name: "Accuracy", color: css("--s2"), width: 2, dash: "7 4", values: pts.map((p) => p.acc) },
   ];
   const noRate = rate.every((l) => l.values.every((v) => v == null));
-  chartNote($("l-rate"), noRate ? (s.learning ? "Starts once the model has learned this market and begins forecasting." : "Appears once forecasts have been checked.") : null);
+  chartNote($("l-rate"), noRate ? waitText(s) : null);
   group.push(drawChart($("l-rate"), { x, series: rate, domain: [0, 1], ref: s.target_coverage, fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live coverage and accuracy over the last minute", height: 200, xDomain, still: true }, group));
   const mids = pts.map((p) => p.mid).filter((v) => v != null);
   if (mids.length > 1) {
@@ -1076,7 +1087,7 @@ function renderLiveCharts() {
   const at = (id, o) => {
     group.push(drawChart($(id), { x, height: 170, xDomain, still: true, ...o }, group));
     const none = o.series.every((l) => l.values.every((v) => v == null));  // e.g. while the model is still learning
-    chartNote($(id), none ? (s.learning ? "Starts once the model has learned this market and begins forecasting." : "Appears once forecasts have been checked.") : null);
+    chartNote($(id), none ? waitText(s) : null);
   };
   const vals = pts.map((p) => p.value);
   const vlo = Math.min(0, ...vals), vhi = Math.max(0, ...vals), vpad = (vhi - vlo) * 0.08 || 1;

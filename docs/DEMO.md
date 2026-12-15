@@ -108,11 +108,19 @@ shift, retraining on Page-Hinkley alarms matches our accuracy; we win on calibra
 Detection now takes about 20–30 s, the price of cutting false alarms to about one per
 hour. Real-data results cover a handful of windows so far.
 
-**How fast is it?** The hot path (features, model, conformal set) takes about 0.06 ms
-per snapshot at P99 on one core, against a 1 ms budget. The whole live step, with the
-monitors and bookkeeping, is shown on the Live page under Session statistics: about
-0.3 ms alone, up to about 1 ms on a busy laptop, against 100 ms between snapshots.
-Retraining runs in a background thread.
+**How fast is it?** From snapshot to forecast (features, model, conformal set) the median is
+about 16 microseconds on one core, and 99% of forecasts take under about 30 to 50 microseconds,
+depending on how busy the laptop is (the budget is 1 ms). The Live page shows this under
+Session statistics, next to the whole step including the once-a-second drift check (about
+0.3 ms on average, against 100 ms between snapshots). Retraining runs in a background thread.
+Some trading systems quote 10 to 20 microseconds: that is usually compiled code, and ours is
+Python on one core.
+
+**Why is accuracy not 80%?** Because that number answers a different question. On raw
+one-second Bitcoin moves the price does not move at all in half the seconds. Three-way
+accuracy on four unseen hours is 57%, and up-versus-down when the price moved is 73%. When
+the system commits to one answer it reaches the accuracy it promises (65% by default, 80% on
+the calm recorded window). The numbers come from `scripts/check_accuracy.py`.
 
 **Who did what?** Answer as a team: Aditya (forecaster, app, story), Sarvesh (data
 collection, real-data pipeline), Rushank (monitors, conformal layer, evaluation).

@@ -36,7 +36,7 @@ import numpy as np
 
 from .conformal import ACI, Calibrator, CommitControl, DensityRatio, lac_scores
 from .features import theta_balanced, to_class
-from .models import Majority, load_lightgbm, make_model, out_of_fold_proba
+from .models import LightGBM, Majority, RowPredictor, load_lightgbm, make_model, out_of_fold_proba
 from .monitors import CUSUM, KSMonitor, calibrate_arl0, mean_uncertainty
 from .online import OnlineFeatures
 from .stream import StreamConfig, bank_pick
@@ -57,6 +57,15 @@ CLASS_NAMES = ("down", "flat", "up")
 # ------------------------------------------------------------------ models on disk
 
 
+def live_model(cfg: StreamConfig, seed: int = 0):
+    """The forecaster live mode trains. For LightGBM, 40 trees at a faster learning rate score the
+    same as the replay's 200 (checked on a day of recorded Bitcoin, from 20 minutes to 2 hours of
+    training) and answer in about a third of the time."""
+    if cfg.model == "lightgbm":
+        return LightGBM(seed=seed, n_estimators=40, learning_rate=0.15)
+    return make_model(cfg.model, seed=seed)
+
+
 class SavedModel:
     """A forecaster loaded from a saved live model (LightGBM text format, no pickle)."""
 
@@ -67,12 +76,20 @@ class SavedModel:
         else:
             self.booster = load_lightgbm().Booster(model_str=d["booster"])
             self.classes = np.asarray(d["classes"], dtype=int)
+            self._row = RowPredictor(self.booster)
 
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         if self.kind == "majority":
             return np.tile(self.freq, (len(X), 1))
         out = np.zeros((len(X), 3))
         out[:, self.classes] = self.booster.predict(np.asarray(X, dtype=float)).reshape(len(X), -1)
+        return out
+
+    def predict_row(self, x: np.ndarray) -> np.ndarray:
+        if self.kind == "majority":
+            return self.freq.copy()
+        out = np.zeros(3)
+        out[self.classes] = self._row(x)
         return out
 
 
@@ -102,10 +119,10 @@ def fit_head(
     KS on the train + calibration features (or the calibration rows only, to keep saved
     models small)."""
     rng = np.random.default_rng(seed)
-    model = model or make_model(cfg.model, seed=seed).fit(X_train, y_train)
+    model = model or live_model(cfg, seed).fit(X_train, y_train)
     cal_scores = lac_scores(model.predict_proba(X_cal), y_cal)
     oof = out_of_fold_proba(
-        lambda: make_model(cfg.model, seed=seed), X_train, y_train, cfg.oof_folds, cfg.embargo
+        lambda: live_model(cfg, seed), X_train, y_train, cfg.oof_folds, cfg.embargo
     )
     oof_scores = lac_scores(oof, y_train)
     hist = np.r_[oof_scores, cal_scores]
@@ -179,7 +196,7 @@ def load_live_model(symbol: str, model_dir: Path = MODEL_DIR) -> dict | None:
 
 def _refit_job(X_tr, y_tr, X_cal, y_cal, current, cfg, seed) -> dict:
     """Champion vs challenger on the newest matured window (runs off the hot path)."""
-    challenger = make_model(cfg.model, seed=seed).fit(X_tr, y_tr)
+    challenger = live_model(cfg, seed).fit(X_tr, y_tr)
     new_score = float(lac_scores(challenger.predict_proba(X_cal), y_cal).mean())
     old_scores = lac_scores(current.predict_proba(X_cal), y_cal)
     if new_score < float(old_scores.mean()):
@@ -236,6 +253,7 @@ class LiveEngine:
         self.current: dict | None = None
         # running scores over every matured forecast, and over the last minute
         self.n = self.n_cov = self.n_correct = self.n_abst = self.n_commit = self.n_commit_ok = 0
+        self.n_moved = self.n_moved_ok = 0  # forecasts where the price really moved, and up-vs-down was right
         self.value = 0.0
         self.last_call: dict | None = None  # the forecast whose outcome arrived most recently
         self.recent: deque[tuple[bool, bool, bool]] = deque(maxlen=round(60 / STEP_SECONDS))
@@ -246,7 +264,8 @@ class LiveEngine:
         self.set_sizes = np.zeros(4, dtype=int)
         self.recent_size: deque[int] = deque(maxlen=round(60 / STEP_SECONDS))
         self.counts: dict[str, int] = {}
-        self.lat: deque[float] = deque(maxlen=5000)  # seconds spent per snapshot
+        self.lat: deque[float] = deque(maxlen=5000)  # seconds spent per snapshot (everything, monitors too)
+        self.fc_lat: deque[float] = deque(maxlen=5000)  # seconds from snapshot to forecast
         self.book = None
         self.imbalance = 0.0
         self.ks_stat = self.ks_limit = None
@@ -305,6 +324,7 @@ class LiveEngine:
             self._compact()
         t, i = self.t, self._i(self.t)
         x = self.feats.update(bid_px, bid_sz, ask_px, ask_sz)
+        t_feat = time.perf_counter() - t0
         self.X[i] = x
         self.mid[i] = (float(bid_px[0]) + float(ask_px[0])) / 2
         self.half_spread[i] = (float(ask_px[0]) - float(bid_px[0])) / self.tick / 2
@@ -330,7 +350,9 @@ class LiveEngine:
                 self._maybe_switch(t)
             self._check_ks(t)
         if self.head is not None and np.isfinite(x).all():  # 4. forecast
+            t1 = time.perf_counter()
             self._predict(t, x)
+            self.fc_lat.append(t_feat + time.perf_counter() - t1)
         if t % round(1 / STEP_SECONDS) == 0:
             self._record_point(t)
         self.lat.append(time.perf_counter() - t0)
@@ -338,8 +360,9 @@ class LiveEngine:
 
     def _predict(self, t: int, x: np.ndarray) -> None:
         i = self._i(t)
-        p = self.head["model"].predict_proba(x[None])[0]
-        w = 1.0 if self.dr is None else float(self.dr(x[None])[0])
+        model = self.head["model"]
+        p = model.predict_row(x) if hasattr(model, "predict_row") else model.predict_proba(x[None])[0]
+        w = 1.0 if self.dr is None else self.dr.row(x)
         s = (1.0 - p) <= self.calib.q_hat(self.aci.alpha_t, w)
         self.probs[i], self.sets[i], self.predicted[i] = p, s, True
         # The set keeps the coverage promise; the commit layer decides whether to act.
@@ -378,6 +401,9 @@ class LiveEngine:
         if not abst:
             self.n_commit += 1
             self.n_commit_ok += correct
+        if y != 1:  # the price moved: was the up-or-down call right (flat set aside)?
+            self.n_moved += 1
+            self.n_moved_ok += (p[2] > p[0]) == (y == 2)
         self.recent.append((covered, correct, abst))
         self.confusion[int(y), int(p.argmax())] += 1
         self.set_sizes[int(s.sum())] += 1
@@ -569,7 +595,7 @@ class LiveEngine:
     # ------------------------------------------------------------------ report
     def _record_point(self, t: int) -> None:
         r = self.recent
-        enough = len(r) >= 50
+        enough = len(r) >= 20  # two seconds of checked forecasts: charts start early, then settle
         mid = self.mid[self._i(t)]
         # The price over the second that just ended (ten steps): a one-second candle's open, high and low.
         sec = self.mid[max(self._i(t) - round(1 / STEP_SECONDS) + 1, 0) : self._i(t) + 1]
@@ -606,11 +632,16 @@ class LiveEngine:
         if len(self.lat) < 20:
             return None
         ms = np.asarray(self.lat) * 1000
-        return {
+        out = {
             "mean": round(float(ms.mean()), 3),
             "p99": round(float(np.percentile(ms, 99)), 3),
             "max": round(float(ms.max()), 3),
         }
+        if len(self.fc_lat) >= 20:  # the part that matters for trading: snapshot in, forecast out
+            us = np.asarray(self.fc_lat) * 1e6
+            out["forecast_us_p50"] = round(float(np.median(us)), 1)
+            out["forecast_us_p99"] = round(float(np.percentile(us, 99)), 1)
+        return out
 
     def _book_levels(self) -> dict | None:
         if self.book is None:
@@ -659,6 +690,7 @@ class LiveEngine:
             "accuracy": round(self.n_correct / n, 4) if self.n else None,
             "abstention": round(self.n_abst / n, 4) if self.n else None,
             "commit_accuracy": round(self.n_commit_ok / self.n_commit, 4) if self.n_commit else None,
+            "direction_accuracy": round(self.n_moved_ok / self.n_moved, 4) if self.n_moved else None,
             "value_per_step": round(self.value / n, 4) if self.n else None,
             "model": self.head["name"] if self.head else None,
             "models": [h["name"] for h in self.heads],

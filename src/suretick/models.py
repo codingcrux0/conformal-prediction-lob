@@ -38,6 +38,61 @@ def _full_proba(probs: np.ndarray, seen: np.ndarray) -> np.ndarray:
     return out
 
 
+class RowPredictor:
+    """Class probabilities for one feature row, straight through LightGBM's C interface.
+
+    ``Booster.predict`` spends about 40 µs per call on Python-side checks and copies whatever
+    the model size; the C call it wraps needs about 5 µs. Both give the same numbers. If this
+    LightGBM build does not offer the call, ``__call__`` falls back to ``Booster.predict``."""
+
+    def __init__(self, booster):
+        self.booster = booster
+        self.n_features, self.n_out = booster.num_feature(), booster.num_model_per_iteration()
+        self._fast = None
+        self._out = np.zeros(self.n_out)
+        try:
+            import ctypes
+
+            from lightgbm.basic import _LIB, _c_str, _safe_call
+
+            self._ct, self._lib, self._safe = ctypes, _LIB, _safe_call
+            self._fast = ctypes.c_void_p()
+            self._len = ctypes.c_int64(0)
+            _safe_call(
+                _LIB.LGBM_BoosterPredictForMatSingleRowFastInit(
+                    booster._handle,
+                    ctypes.c_int(0),  # normal predict (probabilities)
+                    ctypes.c_int(0),  # from the first iteration
+                    ctypes.c_int(-1),  # to the last
+                    ctypes.c_int(1),  # float64 rows
+                    ctypes.c_int(self.n_features),
+                    _c_str("num_threads=1"),
+                    ctypes.byref(self._fast),
+                )
+            )
+        except Exception:  # noqa: BLE001 - private API: any mismatch means "use the slow, safe path"
+            self._fast = None
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        row = np.ascontiguousarray(x, dtype=np.float64)
+        if self._fast is None:
+            return np.asarray(self.booster.predict(row.reshape(1, -1))).reshape(-1)
+        self._safe(
+            self._lib.LGBM_BoosterPredictForMatSingleRowFast(
+                self._fast, row.ctypes.data_as(self._ct.c_void_p), self._ct.byref(self._len),
+                self._out.ctypes.data_as(self._ct.c_void_p),
+            )
+        )
+        return self._out.copy()
+
+    def __del__(self):
+        try:
+            if self._fast is not None:
+                self._lib.LGBM_FastConfigFree(self._fast)
+        except Exception:  # noqa: BLE001 - interpreter shutdown
+            pass
+
+
 class Majority:
     """Always predicts the training class frequencies."""
 
@@ -120,6 +175,14 @@ class LightGBM:
         if isinstance(self.model_, Majority):
             return self.model_.predict_proba(X)
         return _full_proba(self.model_.predict_proba(X), self.model_.classes_)
+
+    def predict_row(self, x: np.ndarray) -> np.ndarray:
+        """Probabilities for one row, as a vector of 3 (the fast path of the live engine)."""
+        if isinstance(self.model_, Majority):
+            return self.model_.freq_.copy()
+        if getattr(self, "_row", None) is None:
+            self._row = RowPredictor(self.model_.booster_)
+        return _full_proba(self._row(x)[None], self.model_.classes_)[0]
 
 
 def make_model(name: str, seed: int = 0, ret_col: int | None = None, theta: float | None = None):

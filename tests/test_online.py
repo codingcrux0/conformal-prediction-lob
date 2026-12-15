@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 
 from suretick.data.synthetic import generate, make_scenario
 from suretick.features import build_features
@@ -23,3 +24,21 @@ def test_online_features_match_batch_features():
     assert warm[150:].all()
     np.testing.assert_allclose(rows[warm], batch[warm], rtol=1e-9, atol=1e-9)
     assert not np.isfinite(rows[:5]).all()
+
+
+def test_online_features_stay_exact_across_the_periodic_rebuild_of_running_sums():
+    rng = np.random.default_rng(1)
+    L, n = 5, 12000  # past two REFRESH points
+    px = 100 + np.cumsum(rng.choice([-0.01, 0, 0.01], size=n))
+    bid_px = px[:, None] - 0.01 * np.arange(L)
+    ask_px = px[:, None] + 0.01 + 0.01 * np.arange(L)
+    bid_sz, ask_sz = rng.uniform(1, 9, (n, L)), rng.uniform(1, 9, (n, L))
+    book = {"time": np.arange(n)}
+    for i in range(L):
+        book[f"bid_px_{i + 1}"], book[f"bid_sz_{i + 1}"] = bid_px[:, i], bid_sz[:, i]
+        book[f"ask_px_{i + 1}"], book[f"ask_sz_{i + 1}"] = ask_px[:, i], ask_sz[:, i]
+    batch = build_features(pd.DataFrame(book), h=10, tick=0.01).to_numpy()
+    online = OnlineFeatures(levels=L, h=10, tick=0.01)
+    rows = np.array([online.update(bid_px[t], bid_sz[t], ask_px[t], ask_sz[t]) for t in range(n)])
+    warm = np.isfinite(batch).all(axis=1)
+    np.testing.assert_allclose(rows[warm], batch[warm], rtol=1e-7, atol=1e-7)

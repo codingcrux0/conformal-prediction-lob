@@ -1,7 +1,7 @@
 """Build the app's Real market page from recorded Binance books.
 
-    python scripts/build_real_demo.py            # every scheduled event recorded so far + 1 calm window
-    python scripts/build_real_demo.py --calm 2   # two calm windows
+    python scripts/build_real_demo.py            # scheduled events, 2 newest clean shocks, 2 newest calm
+    python scripts/build_real_demo.py --calm 3 --shocks 1
 
 Windows follow configs/events.yaml (train 60 min, calibrate 20, then 20 min before and 60
 min after the event). Writes src/suretick/web/data/real_<id>.json and real_index.json.
@@ -34,8 +34,32 @@ def slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
 
 
+SHOCK_STORY = (
+    "A sudden burst of volatility at {t}: the price moved more than {r:g} times as fast over one minute "
+    "as in the previous {h} hours (the frozen screen in configs/events.yaml)."
+)
+
+
+def clean_shocks(root, symbol, first, last, busy, rules, cfg, n):
+    """The newest screened shocks whose windows have no feed gaps, as (center, title, story)."""
+    from suretick.screen import find_shocks
+
+    s = rules["shock_screen"]
+    book = load_book(root, symbol, first, last, levels=1)
+    found = find_shocks(book, s["vol_ratio"], s["lookback_h"], s["min_separation_h"], exclude=busy)
+    out = []
+    for t in sorted(found, reverse=True):
+        if len(out) == n:
+            break
+        if isinstance(prepare_window(root, symbol, t, rules, cfg, f"shock {t:%m-%d %H:%M}"), str):
+            continue  # too many gaps: skipped by the rule, not by us
+        story = SHOCK_STORY.format(t=f"{t:%H:%M} UTC", r=s["vol_ratio"], h=s["lookback_h"])
+        out.append((t, f"A sudden move, {t:%-d %b %H:%M} UTC", story))
+    return out
+
+
 def calm_candidates(root, symbol, first, last, busy, rules, n):
-    """Calm window centres with the fewest feed gaps, at least 3 h away from any event."""
+    """The newest calm window centres that pass the gap rule, at least 3 h away from any event."""
     book = load_book(root, symbol, first, last, levels=1)  # read once, slice per candidate
     gap = book["gap"].to_numpy()
     out = []
@@ -49,7 +73,7 @@ def calm_candidates(root, symbol, first, last, busy, rules, n):
         if share <= rules["window"]["max_gap_share"]:
             out.append((share, c))
     chosen = []
-    for _, c in sorted(out, key=lambda g: g[0]):
+    for _, c in sorted(out, key=lambda g: g[1], reverse=True):
         if all(abs(c - o) >= pd.Timedelta(hours=3) for o in chosen):
             chosen.append(c)
         if len(chosen) == n:
@@ -61,7 +85,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", type=Path, default=Path("data/raw"))
     ap.add_argument("--rules", type=Path, default=Path("configs/events.yaml"))
-    ap.add_argument("--calm", type=int, default=1)
+    ap.add_argument("--calm", type=int, default=2)
+    ap.add_argument("--shocks", type=int, default=2)
     a = ap.parse_args()
     rules = yaml.safe_load(a.rules.read_text())
     symbol = rules["symbol"]
@@ -75,7 +100,12 @@ def main() -> None:
             key = next((k for k in STORIES if k in name), None)
             story = STORIES[key].format(t=f"{t:%H:%M} UTC") if key else f"{name} at {t:%H:%M} UTC."
             windows.append((t, name, story, name))
-    for c in calm_candidates(a.root, symbol, first, last, [t for t, _ in scheduled], rules, a.calm):
+    taken = [t for t, _ in scheduled]
+    recent = max(first, last - pd.Timedelta(days=4))  # newest windows only: skip the old recording
+    for c, title, story in clean_shocks(a.root, symbol, recent, last, taken, rules, cfg, a.shocks):
+        windows.append((c, title, story, f"shock {c:%m-%d %H:%M}"))
+        taken.append(c)
+    for c in calm_candidates(a.root, symbol, recent, last, taken, rules, a.calm):
         windows.append(
             (
                 c,

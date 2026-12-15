@@ -388,7 +388,7 @@
       svg._played = true;
       const sweep = svg.animate(
         [{ clipPath: "inset(0 100% 0 0)", opacity: 0.4 }, { clipPath: "inset(0 0% 0 0)", opacity: 1 }],
-        { duration: 1100, easing: EASE },
+        { duration: 600, easing: EASE },
       );
       sweep.onfinish = sweep.oncancel = () => { svg.style.clipPath = ""; };
       svg.querySelectorAll(".candle, .call").forEach((el, i) => {  // candles and forecast triangles rise in turn

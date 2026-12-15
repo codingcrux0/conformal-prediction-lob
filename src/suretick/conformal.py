@@ -16,11 +16,14 @@ s(x, y) <= q_hat, i.e. when p_hat(y | x) >= 1 - q_hat.
 from __future__ import annotations
 
 from collections import deque
+from math import exp, log
 
 import numpy as np
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
+
+_LOGIT_CAP = log((1 - 1e-6) / 1e-6)  # DensityRatio clips probabilities to [1e-6, 1 - 1e-6]
 
 
 def lac_scores(probs: np.ndarray, y: np.ndarray) -> np.ndarray:
@@ -81,11 +84,20 @@ class DensityRatio:
         self.clf_ = make_pipeline(StandardScaler(), LogisticRegression(max_iter=500))
         self.clf_.fit(X, z)
         self.prior_ = len(X_cal) / len(X_now)
+        # The classifier is linear, so its odds for one row are exp(x @ coef + icpt): no sklearn call needed.
+        self._coef = self.clf_[-1].coef_[0] / self.clf_[0].scale_
+        self._icpt = float(self.clf_[-1].intercept_[0] - self._coef @ self.clf_[0].mean_)
         return self
 
     def __call__(self, X: np.ndarray) -> np.ndarray:
         p = np.clip(self.clf_.predict_proba(X)[:, 1], 1e-6, 1 - 1e-6)
         return np.clip(p / (1 - p) * self.prior_, self.lo, self.hi)
+
+
+    def row(self, x: np.ndarray) -> float:
+        """The weight of one feature row: the same number as ``self(x[None])[0]``, in a few microseconds."""
+        z = min(max(float(x @ self._coef) + self._icpt, -_LOGIT_CAP), _LOGIT_CAP)
+        return min(max(exp(z) * self.prior_, self.lo), self.hi)
 
 
 class ACI:

@@ -26,3 +26,20 @@ def test_lightgbm_survives_a_single_class_window():
     X = np.random.default_rng(2).normal(size=(100, 3))
     p = make_model("lightgbm").fit(X, np.ones(100, dtype=int)).predict_proba(X)
     assert np.allclose(p[:, 1], 1.0)
+
+
+def test_row_predictor_matches_booster_predict_and_falls_back_cleanly():
+    from suretick.models import LightGBM, RowPredictor
+
+    rng = np.random.default_rng(2)
+    X = rng.normal(size=(600, 5))
+    y = np.digitize(X[:, 0] + rng.normal(size=600), [-0.5, 0.5])
+    model = LightGBM(n_estimators=20).fit(X, y)
+    fast = RowPredictor(model.model_.booster_)
+    slow = RowPredictor(model.model_.booster_)
+    slow._fast = None  # the fallback path
+    for x in X[:25]:
+        expect = model.predict_proba(x[None])[0]
+        np.testing.assert_allclose(fast(x), expect, atol=1e-12)
+        np.testing.assert_allclose(slow(x), expect, atol=1e-12)
+        np.testing.assert_allclose(model.predict_row(x), expect, atol=1e-12)
