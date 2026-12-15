@@ -115,3 +115,31 @@ def test_candle_chart_can_scroll_back_and_zoom_out_over_a_longer_history():
     assert "HISTORY_POINTS = 4 * 3600" in app and "MAX_CANDLES = 600" in app
     assert "function panLive" in app and "Z.end" in app  # the scrolled-back window is anchored to a time
     assert "pan:" in candles and 'zone: "plot"' in candles  # a drag on the plot and a swipe both pan
+
+
+def test_style_sheet_braces_balance_and_the_chart_lets_the_page_scroll_vertically():
+    css = re.sub(r"/\*.*?\*/", "", (WEB_DIR / "style.css").read_text(), flags=re.S)
+    depth = lowest = 0
+    for ch in css:
+        depth += (ch == "{") - (ch == "}")
+        lowest = min(lowest, depth)
+    assert depth == 0 and lowest == 0  # a stray brace once made the rule after it invalid
+    # a swipe on the chart must still scroll the page
+    assert not re.search(r"\.candles\s*\{[^}]*touch-action:\s*none", css)
+
+
+def test_candle_chart_works_from_the_keyboard_and_with_two_fingers():
+    candles = (WEB_DIR / "candles.js").read_text()
+    assert "tabIndex" in candles and '"keydown"' in candles and "_pinch" in candles
+    down = candles.split('host.addEventListener("pointerdown"')[1]
+    assert "host._hv = null" in down  # no tip during a drag
+
+
+def test_the_first_page_failing_cannot_leave_the_tabs_dead():
+    app = (WEB_DIR / "app.js").read_text()
+    main = app[app.index("async function main()"):]
+    assert main.index('addEventListener("hashchange"') < main.index("await route()")
+    for fn in ("async function loadScenario", "async function showReal"):
+        body = app[app.index(fn):].split("\n}\n")[0]
+        assert "state.reqId" in body and "catch" in body  # a late answer is dropped, a failed one is reported
+    assert "state.live.gen" in app and "state.live.stopped" in app

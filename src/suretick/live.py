@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import os
 import ssl
 import threading
 import time
@@ -36,7 +37,15 @@ import numpy as np
 
 from .conformal import ACI, Calibrator, CommitControl, DensityRatio, lac_scores
 from .features import theta_balanced, to_class
-from .models import LightGBM, Majority, RowPredictor, load_lightgbm, make_model, out_of_fold_proba
+from .models import (
+    LightGBM,
+    Majority,
+    RowPredictor,
+    _full_proba,
+    load_lightgbm,
+    make_model,
+    out_of_fold_proba,
+)
 from .monitors import CUSUM, KSMonitor, calibrate_arl0, mean_uncertainty
 from .online import OnlineFeatures
 from .ops import AuditLog, Webhook
@@ -54,6 +63,7 @@ DEFAULT_CALL_TARGET = 0.75  # accuracy the directional-call rule aims for (flat 
 STEP_SECONDS = 0.1
 SYMBOLS = ("btcusdt", "ethusdt", "solusdt", "bnbusdt", "xrpusdt", "dogeusdt")
 CLASS_NAMES = ("down", "flat", "up")
+WARM_RETRY_STEPS = round(60 / STEP_SECONDS)  # wait a minute before training the first model again
 
 
 # ------------------------------------------------------------------ models on disk
@@ -83,16 +93,12 @@ class SavedModel:
     def predict_proba(self, X: np.ndarray) -> np.ndarray:
         if self.kind == "majority":
             return np.tile(self.freq, (len(X), 1))
-        out = np.zeros((len(X), 3))
-        out[:, self.classes] = self.booster.predict(np.asarray(X, dtype=float)).reshape(len(X), -1)
-        return out
+        return _full_proba(self.booster.predict(np.asarray(X, dtype=float)).reshape(len(X), -1), self.classes)
 
     def predict_row(self, x: np.ndarray) -> np.ndarray:
         if self.kind == "majority":
             return self.freq.copy()
-        out = np.zeros(3)
-        out[self.classes] = self._row(x)
-        return out
+        return _full_proba(self._row(x)[None], self.classes)[0]
 
 
 def model_to_dict(model) -> dict:
@@ -181,8 +187,13 @@ def build_live_model(book, symbol: str, cfg: StreamConfig, n_train: int, n_cal: 
 
 def save_live_model(art: dict, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", compresslevel=9) as f:
-        json.dump(art, f, separators=(",", ":"))
+    tmp = path.with_name(path.name + ".tmp")  # write beside the target, then swap: no half-written file
+    try:
+        with gzip.open(tmp, "wt", compresslevel=9) as f:
+            json.dump(art, f, separators=(",", ":"))
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def load_live_model(symbol: str, model_dir: Path = MODEL_DIR) -> dict | None:
@@ -249,6 +260,7 @@ class LiveEngine:
         self.cusum: CUSUM | None = None
         self.ks: KSMonitor | None = None
         self.pending: dict | None = None
+        self.warm_retry_at = 0  # after a failed first training, no new attempt before this step
         self.job: tuple[Future, dict] | None = None
         self.pool = ThreadPoolExecutor(max_workers=1) if background else None
         self.last_switch = self.last_perf_alarm = -(10**9)
@@ -295,7 +307,8 @@ class LiveEngine:
             "ks_threshold": art["ks_threshold"],
         }
         try:
-            trained = datetime.fromisoformat(art["trained_to"]).strftime("%-d %b %Y")
+            d = datetime.fromisoformat(art["trained_to"])
+            trained = f"{d.day} {d:%b %Y}"
         except (KeyError, TypeError, ValueError):
             trained = None
         eng._adopt(head, 0, f"Shipped model (trained {trained})" if trained else "Shipped model")
@@ -494,6 +507,8 @@ class LiveEngine:
         self.job = None
         if fut.exception():
             self._event(t, "error", f"Training failed: {fut.exception()}")
+            if meta["kind"] == "warmup":
+                self.warm_retry_at = t + WARM_RETRY_STEPS
             return
         res = fut.result()
         if meta["kind"] == "warmup":
@@ -516,12 +531,12 @@ class LiveEngine:
             }
 
     def _maybe_warm_up(self, t: int) -> None:
-        if self.first_valid is None or self.job is not None:
+        if self.first_valid is None or self.job is not None or t < self.warm_retry_at:
             return
         cfg, (n_train, n_cal) = self.cfg, self.warmup
         train = (self.first_valid, self.first_valid + n_train)
         cal = (train[1] + cfg.embargo, train[1] + cfg.embargo + n_cal)
-        if t < cal[1] + cfg.h:
+        if t < cal[1] + cfg.h or train[0] < self.base:  # not ready, or compaction moved past the window
             return
         if self.theta is None:  # the label definition is fixed once, from the training moves
             self.theta = theta_balanced(self.move[self._rows(*train)])
@@ -814,6 +829,7 @@ class LiveRunner:
         self.symbol, self.url = symbol, url.format(symbol=symbol)
         self.call_target, self.log_dir, self.webhook_url = call_target, log_dir, webhook
         self.audit = self.webhook = None
+        self.note = ""  # a standing warning shown after the status message (e.g. the log folder failed)
         spare = [f.format(symbol=symbol) for f in FEED_FALLBACKS] if url == FEED_URL else []
         self.urls = [self.url, *spare]
         self._try = 0
@@ -935,15 +951,20 @@ class LiveRunner:
     def _make_engine(self, prices: np.ndarray) -> None:
         with self.lock:
             if self.shipped:
-                self.engine = LiveEngine.from_saved(self.shipped, call_target=self.call_target)
+                engine = LiveEngine.from_saved(self.shipped, call_target=self.call_target)
             else:
-                self.engine = LiveEngine(infer_tick_from_levels(prices), call_target=self.call_target)
+                engine = LiveEngine(infer_tick_from_levels(prices), call_target=self.call_target)
             if self.log_dir:
-                self.audit = AuditLog(self.log_dir, self.symbol)
-                self.engine.sinks.append(self.audit)
+                try:
+                    self.audit = AuditLog(self.log_dir, self.symbol)
+                    engine.sinks.append(self.audit)
+                except OSError as e:  # forecasting matters more than the log: go on without it
+                    self.audit = None
+                    self.note = f"Cannot open the log folder {self.log_dir} ({e}); no log is written."
             if self.webhook_url:
                 self.webhook = Webhook(self.webhook_url, self.symbol)
-                self.engine.sinks.append(self.webhook)
+                engine.sinks.append(self.webhook)
+            self.engine = engine  # last: a failure above leaves no half-built engine behind
 
     async def _tick(self) -> None:
         """Step the engine on a 100 ms clock with the latest book (like the recorded data)."""
@@ -959,12 +980,18 @@ class LiveRunner:
             if time.monotonic() - self.last_msg > 2.0:
                 self.status, self.message = "stale", "No data from Binance for over 2 seconds"
                 continue
-            with self.lock:
-                self.engine.step(*self.latest)
-                learning = self.engine.head is None
+            try:
+                with self.lock:
+                    self.engine.step(*self.latest)
+                    learning = self.engine.head is None
+            except Exception as e:  # noqa: BLE001 - say so on the page instead of going quiet
+                self.status, self.message = "error", f"Forecasting stopped: {e}"
+                break
             self.status = "learning" if learning else "live"
             self.message = (
                 "Learning this market from the stream before forecasting"
                 if learning
                 else "Forecasting the next second, every 100 ms"
             )
+            if self.note:
+                self.message += f". {self.note}"

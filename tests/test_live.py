@@ -2,6 +2,7 @@ import json
 from dataclasses import replace
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from suretick.conformal import CommitControl
@@ -230,3 +231,78 @@ def test_sinks_hear_every_point_and_event_and_a_broken_one_is_dropped():
         eng.step(bp[t], bs[t], ap[t], as_[t])
     assert heard.count("point") == eng.series_count and "event" in heard
     assert calls["bad"] == 1 and len(eng.sinks) == 1  # dropped after its first failure, the stream went on
+
+
+def test_a_failing_step_is_shown_on_the_page_and_ends_the_ticker():
+    import asyncio
+    import time
+
+    from suretick.live import LiveRunner
+
+    class Broken:
+        head = None
+
+        def step(self, *book):
+            raise RuntimeError("boom")
+
+    r = LiveRunner("btcusdt")
+    r.engine, r.latest, r.last_msg = Broken(), (1, 2, 3, 4), time.monotonic() + 1e6
+    asyncio.run(asyncio.wait_for(r._tick(), 5))  # returns instead of running (or dying silently) forever
+    assert r.status == "error" and r.message == "Forecasting stopped: boom"
+
+
+def test_a_failed_first_training_is_retried_slowly_not_every_step(monkeypatch):
+    import suretick.live as live
+
+    calls = []
+
+    def broken_fit_head(*a, **k):
+        calls.append(1)
+        raise RuntimeError("no model today")
+
+    monkeypatch.setattr(live, "fit_head", broken_fit_head)
+    book = generate(make_scenario("null", n_steps=4500), seed=1)
+    eng = LiveEngine(tick=0.01, cfg=FAST, background=False, warmup=(1000, 500))
+    bp, bs, ap, as_ = sides(book)
+    for t in range(len(book)):
+        eng.step(bp[t], bs[t], ap[t], as_[t])
+    assert eng.head is None and 2 <= len(calls) <= 8  # it was one attempt per step before the fix
+    assert eng.counts["error"] == len(calls)
+
+
+def test_warm_up_waits_if_compaction_moved_past_the_training_window():
+    eng = LiveEngine(tick=0.01, cfg=FAST, background=False, warmup=(1000, 500))
+    eng.first_valid, eng.base = 10, 500
+    eng._maybe_warm_up(10_000)
+    assert eng.job is None and not eng.events
+
+
+def test_an_unwritable_log_folder_is_reported_and_the_engine_still_starts(tmp_path):
+    from suretick.live import LiveRunner
+
+    blocker = tmp_path / "afile"
+    blocker.write_text("x")
+    r = LiveRunner("nosuchusdt", log_dir=str(blocker))
+    r._make_engine(np.array([100.01, 100.0, 99.99, 100.03, 100.05]))
+    assert r.engine is not None and r.audit is None and r.engine.sinks == []
+    assert "Cannot open the log folder" in r.note
+
+
+def test_shipped_model_name_keeps_its_date_and_saving_leaves_no_temp_file(tmp_path):
+    book = generate(make_scenario("null", n_steps=9000), seed=5)
+    book["time"] = pd.date_range("2026-03-05 10:00", periods=len(book), freq="100ms")
+    art = build_live_model(book, "testusdt", FAST, n_train=5000, n_cal=2000)
+    path = tmp_path / "models" / "testusdt.json.gz"
+    save_live_model(art, path)
+    assert sorted(p.name for p in path.parent.iterdir()) == ["testusdt.json.gz"]  # no temp file left
+    assert load_live_model("testusdt", path.parent)["symbol"] == "testusdt"  # a complete, valid gzip
+    assert LiveEngine.from_saved(art, background=False).head["name"] == "Shipped model (trained 5 Mar 2026)"
+
+
+def test_a_failed_save_keeps_the_old_file_and_cleans_up(tmp_path):
+    path = tmp_path / "m.json.gz"
+    save_live_model({"v": 1}, path)
+    with pytest.raises(TypeError):
+        save_live_model({"v": object()}, path)  # cannot be written as JSON, partway through
+    assert load_live_model("m", tmp_path) == {"v": 1}  # the old file is intact
+    assert [p.name for p in tmp_path.iterdir()] == ["m.json.gz"]

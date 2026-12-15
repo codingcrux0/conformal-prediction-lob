@@ -140,3 +140,21 @@ def test_serve_options_reach_the_live_runner_and_are_checked(monkeypatch, capsys
         (["serve", "--webhook", "ftp://h"], "webhook"),
     ):
         assert cli.main(argv) == 2 and word in capsys.readouterr().err
+
+
+def test_up_is_one_only_while_a_market_is_streaming():
+    for status, up in (("live", 1), ("learning", 1), ("error", 0), ("reconnecting", 0), ("stale", 0)):
+        assert f"suretick_up {up}" in metrics_text({"status": status}), status
+
+
+def test_webhook_close_never_blocks_on_a_full_queue():
+    hook = Webhook("http://127.0.0.1:9/hook", "btcusdt")
+    hook._thread.join(0)
+    hook.close()  # stop the worker, then fill the queue nobody is draining
+    hook._thread.join(2)
+    for i in range(hook._q.maxsize):
+        hook._q.put_nowait({"type": "x", "i": i})
+    done = threading.Event()
+    threading.Thread(target=lambda: (hook.close(), done.set()), daemon=True).start()
+    assert done.wait(2), "close() blocked on a full queue"
+    assert hook.dropped == 1

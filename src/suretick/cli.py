@@ -128,6 +128,11 @@ def main(argv: list[str] | None = None) -> int:
     b.add_argument("--seed", type=int, default=0)
     b.add_argument("--jobs", type=int, default=5, help="parallel processes")
     args = ap.parse_args(argv)
+    port = getattr(args, "port", None)
+    if port is not None and not 1 <= port <= 65535:
+        ap.error("--port must be between 1 and 65535")
+    if args.cmd == "build-demo" and args.jobs < 1:
+        ap.error("--jobs must be at least 1")
 
     if args.cmd == "build-demo":
         from .demo import build_demo
@@ -157,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             report = analyze_forecasts(
                 probs, y, econ, args.horizon, args.calibration, adapt=not args.no_adapt
             )
-        except (ForecastError, FileNotFoundError) as e:
+        except (ForecastError, OSError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
         _print_trust(report)
@@ -171,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Analysing (about a minute for 30,000 rows)...", flush=True)
         try:
             payload = analyze_csv(args.csv, args.step)
-        except (BookError, FileNotFoundError) as e:
+        except (BookError, OSError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
         _print_scoreboard(payload)
@@ -202,16 +207,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: --symbol must be one of {', '.join(SYMBOLS)}", file=sys.stderr)
             return 2
         page = f"#live/{args.symbol.lower()}"
-    serve(
-        host=getattr(args, "host", "127.0.0.1"),
-        port=getattr(args, "port", None) or 8000,
-        open_browser=not getattr(args, "no_browser", False),
-        page=page,
-        fallback=getattr(args, "port", None) is None,
-        call_target=target,
-        log_dir=getattr(args, "log_dir", None),
-        webhook=hook,
-    )
+    host = getattr(args, "host", "127.0.0.1")
+    try:
+        serve(
+            host=host,
+            port=8000 if port is None else port,
+            open_browser=not getattr(args, "no_browser", False),
+            page=page,
+            fallback=port is None,
+            call_target=target,
+            log_dir=getattr(args, "log_dir", None),
+            webhook=hook,
+        )
+    except OSError as e:  # e.g. an unknown host name, an address this computer does not have, no permission
+        print(f"error: cannot start the server on {host}: {e.strerror or e}", file=sys.stderr)
+        return 2
     return 0
 
 

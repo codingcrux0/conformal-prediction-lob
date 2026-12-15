@@ -56,7 +56,7 @@ def one_pass(a: argparse.Namespace) -> None:
         shipped = load_live_model(symbol)
         new = hits_on(cand, hold, cfg)
         old = hits_on(shipped, hold, cfg) if shipped else new
-        win = shipped is None or candidate_wins(new, old)
+        win = shipped is None or candidate_wins(new, old, min_gain=a.margin)
         print(
             f"{symbol}: trained on {n_train / STEPS_PER_MIN:.0f} min; held-out up-or-down where it moved: "
             f"candidate {new.mean():.1%} vs shipped {old.mean():.1%} ({len(new):,} moved rows) -> "

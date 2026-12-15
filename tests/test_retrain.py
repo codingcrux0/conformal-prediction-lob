@@ -1,6 +1,6 @@
 import numpy as np
 
-from suretick.retrain import MIN_MOVED, candidate_wins, direction_hits
+from suretick.retrain import MIN_MOVED, Z, candidate_wins, direction_hits
 
 
 def test_direction_hits_counts_only_rows_where_the_price_moved():
@@ -32,3 +32,24 @@ def test_noise_level_gains_and_small_samples_do_not_win():
     few = hits(0.9, MIN_MOVED - 1, 4)
     assert not candidate_wins(few, hits(0.5, MIN_MOVED - 1, 5))
     assert not candidate_wins(few, hits(0.5, MIN_MOVED + 5, 5))  # lengths differ: not comparable
+
+
+def test_correlated_runs_do_not_fake_a_win():
+    """Hits come in runs of 10 rows that go right or wrong together. The two models are equally good, so
+    every win is false. Row by row (independence assumed) about a quarter of the trials 'win'; on block
+    means the rate stays near the nominal 5%. ``min_gain=-1`` isolates the significance test."""
+    rng = np.random.default_rng(7)
+    n, trials, block_wins, row_wins = 4000, 300, 0, 0
+    for _ in range(trials):
+        new, old = (np.repeat(rng.random(n // 10) < 0.7, 10) for _ in range(2))
+        block_wins += candidate_wins(new, old, min_gain=-1)
+        d = new.astype(float) - old
+        row_wins += d.mean() / (d.std(ddof=1) / np.sqrt(n)) >= Z
+    assert block_wins / trials <= 0.10
+    assert row_wins / trials > 0.15  # the same data would fool a test that treats rows as independent
+
+
+def test_candidate_wins_takes_a_min_gain_and_needs_two_blocks():
+    old = hits(0.70, 8000, 1)
+    better = old | (np.random.default_rng(2).random(8000) < 0.05)
+    assert candidate_wins(better, old) and not candidate_wins(better, old, min_gain=0.05)

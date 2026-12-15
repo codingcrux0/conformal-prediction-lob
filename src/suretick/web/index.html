@@ -37,7 +37,7 @@
   </div>
 
   <!-- Intro (plays once per browser session, can be skipped) -->
-  <div id="preloader" class="preloader" hidden aria-hidden="true">
+  <div id="preloader" class="preloader" hidden>
     <div class="pre-guides">
       <span class="pre-line h t"></span>
       <span class="pre-line h b"></span>
@@ -334,7 +334,7 @@ suretick-env/bin/suretick serve</code></pre>
 suretick-env\Scripts\pip install -U suretick
 suretick-env\Scripts\suretick serve</code></pre>
           <p>Next time, run only the last line from the same folder. To update, run the middle line and then the last; the <code>-U</code> matters, because without it pip keeps an older copy. If your system says <code>No matching distribution found</code>, your Python is older than 3.9: install the newest from python.org. On a Mac, run <code>brew install libomp</code> once first.</p>
-          <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent). To update, run the middle line again.</p>
+          <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent).</p>
         </div>
       </section>
     </section>
@@ -437,7 +437,7 @@ suretick-env\Scripts\suretick live</code></pre>
           <details class="stage-help glass-surface">
             <summary>How to read this chart</summary>
             <p>The mid price is halfway between the best bid and the best ask. Each candle covers a few seconds: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is the model&rsquo;s forecast: up under the candle means &ldquo;going up&rdquo;, down over it means &ldquo;going down&rdquo;. Filled was right, hollow wrong, faded not sure.</p>
-            <p>The strip under the candles is order-book activity: how much size was added or taken at the best five price levels. It is not traded volume, which the exchange feed used here does not carry. To look back, drag the chart sideways or swipe two fingers sideways on the trackpad; press Live to return to the latest candle. Pinch (or scroll on the time row) to show more or less time at once; the page keeps the last four hours. Scroll on the price scale (or drag it up and down) to zoom the price, drag the line above the strip to resize it, and double-click an axis to reset.</p>
+            <p>The strip under the candles is order-book activity: how much size was added or taken at the best five price levels. It is not traded volume, which the exchange feed used here does not carry. To look back, drag the chart sideways or swipe two fingers sideways on the trackpad; press Live to return to the latest candle. Pinch (two fingers on a phone, or a trackpad) or scroll on the time row to show more or less time; arrow keys scroll and + / - zoom when the chart is selected. The page keeps the last four hours. Scroll on the price scale (or drag it up and down) to zoom the price, drag the line above the strip to resize it, and double-click an axis to reset.</p>
           </details>
         </section>
 
@@ -518,6 +518,8 @@ suretick-env\Scripts\suretick serve</code></pre>
         <p>One row per snapshot, evenly spaced in time, oldest first. Columns <code>bid_px_1, bid_sz_1, ask_px_1, ask_sz_1</code> for the best level, then <code>_2</code>, <code>_3</code> and so on for deeper levels (one level is enough). An optional <code>ts</code> column (seconds, or epoch milliseconds, microseconds or nanoseconds) or <code>time</code> column (a date-time) tells us the spacing; rows are put in time order. Comma, semicolon or tab separated, and a <code>.csv.gz</code> works too. At least 12,000 rows: the first 30% train the model, the next 10% calibrate it, and the rest is replayed (at most the first 50,000 rows, which takes about two minutes).</p>
       </details>
     </section>
+
+    <p id="loadMsg" class="intro" role="status" hidden></p>
 
     <div id="results" hidden>
       <section class="story glass-surface">

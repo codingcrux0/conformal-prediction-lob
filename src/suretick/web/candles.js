@@ -211,17 +211,22 @@
 
   // Gestures, wired once per host (the picture inside is rebuilt every second, so a handler on a piece of it
   // would be lost half way through a drag): the wheel or a vertical drag on the price scale zooms the price,
-  // the wheel on the time row (or a pinch) changes how many candles show, a drag on the divider resizes the
+  // the wheel on the time row (or a pinch, or + and - on the keyboard) changes how many candles show, a drag on the divider resizes the
   // strip, a sideways drag or swipe on the plot scrolls back and forward in time, and a double click on an
   // axis puts everything back.
   function wire(host) {
     if (host._wired) return;
     host._wired = true;
     host.style.touchAction = "pan-y";  // a sideways finger drag scrolls the chart; a vertical one still scrolls the page
+    host.tabIndex = 0;  // the keyboard has no buttons to press, so the chart itself takes the keys
+    host.setAttribute("aria-label", "Candle chart. Arrow keys scroll in time, plus and minus zoom, Home resets");
+    const touches = new Map();  // fingers down: two of them pinch
     const where = (e) => {
       const g = host._cs;
       if (!g) return null;
-      const box = g.root.getBoundingClientRect(), x = ((e.clientX - box.left) / box.width) * g.W, y = ((e.clientY - box.top) / box.height) * g.H;
+      const box = g.root.getBoundingClientRect();
+      if (!box.width || !box.height) return null;
+      const x = ((e.clientX - box.left) / box.width) * g.W, y = ((e.clientY - box.top) / box.height) * g.H;
       const inX = x >= g.m.l && x <= g.W - g.m.r;
       const zone = (g.right ? x > g.W - g.m.r : x < g.m.l) && y >= 0 && y <= g.H - g.m.b ? "price"
         : y > g.H - g.m.b && y <= g.H && inX ? "time"
@@ -244,12 +249,36 @@
         if (k) { host._wacc -= k; w.g.spec.onZoom({ pan: -k }); }
       }
     }, { passive: false });
+    host.addEventListener("keydown", (e) => {
+      const s = host._cs?.spec;
+      if (!s?.onZoom || e.ctrlKey || e.metaKey || e.altKey) return;
+      const lim = (n) => clamp(Math.round(n), s.minSlotsLimit || 12, s.maxSlots || 200);
+      const z = e.key === "ArrowLeft" ? { pan: 1 } : e.key === "ArrowRight" ? { pan: -1 }
+        : e.key === "+" || e.key === "=" ? { n: lim(s.minSlots * 0.8) } : e.key === "-" ? { n: lim(s.minSlots * 1.25) }
+        : e.key === "Home" || e.key === "Escape" ? { reset: true } : null;
+      if (!z) return;
+      e.preventDefault();
+      s.onZoom(z);
+    });
     host.addEventListener("pointerdown", (e) => {
       const w = where(e);
-      if (!w || !w.g.spec.onZoom || (e.button || 0) !== 0) return;
+      if (!w || !w.g.spec.onZoom) return;
+      if (e.pointerType === "touch") {
+        touches.set(e.pointerId, [e.clientX, e.clientY]);
+        if (touches.size === 2) {  // a second finger turns the drag into a pinch
+          const [a, b] = [...touches.values()];
+          host._drag = null; host._hv = null; host.style.cursor = "";
+          host._pinch = { d0: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, n0: w.g.spec.minSlots, last: Math.round(w.g.spec.minSlots) };
+          w.g.spec.hideTip();
+          return;
+        }
+        if (touches.size > 2) return;
+      }
+      if ((e.button || 0) !== 0) return;
       if (w.zone === "plot") {  // grab the chart and move it in time
         host._drag = { zone: "plot", x: e.clientX, acc: 0 };
         w.g.spec.hideTip();
+        host._hv = null;  // or the tip would come back on the next redraw, in the middle of the drag
         host.style.cursor = "grabbing";
         host.setPointerCapture?.(e.pointerId);
         e.preventDefault();
@@ -261,9 +290,21 @@
       e.preventDefault();
     });
     host.addEventListener("pointermove", (e) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]);
+      const P = host._pinch, s = host._cs?.spec;
+      if (P) {  // pinch: fingers apart = fewer candles, together = more
+        if (s?.onZoom && touches.size >= 2) {
+          const [a, b] = [...touches.values()];
+          const n = clamp(Math.round((P.n0 * P.d0) / Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1]))), s.minSlotsLimit || 12, s.maxSlots || 200);
+          if (n !== P.last) { P.last = n; s.onZoom({ n }); }
+        }
+        return;
+      }
       const d = host._drag;
       if (d) {
-        const g = host._cs, box = g.root.getBoundingClientRect(), h = box.height;
+        const g = host._cs;
+        if (!g) { host._drag = null; return; }
+        const box = g.root.getBoundingClientRect(), h = box.height;
         if (d.zone === "plot") {  // dragging right shows earlier candles
           d.acc += ((e.clientX - d.x) * (g.W / box.width)) / g.slot;
           d.x = e.clientX;
@@ -278,7 +319,12 @@
       const w = where(e);
       host.style.cursor = !w ? "" : w.zone === "price" || w.zone === "divider" ? "ns-resize" : w.zone === "time" ? "ew-resize" : "grab";
     });
-    const end = () => { if (host._drag?.zone === "plot") host.style.cursor = "grab"; host._drag = null; };
+    const end = (e) => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) host._pinch = null;
+      if (host._drag?.zone === "plot") host.style.cursor = "grab";
+      host._drag = null;
+    };
     host.addEventListener("pointerup", end);
     host.addEventListener("pointercancel", end);
     host.addEventListener("dblclick", (e) => { const w = where(e); if (w && w.zone !== "plot" && w.g.spec.onZoom) w.g.spec.onZoom({ reset: true }); });

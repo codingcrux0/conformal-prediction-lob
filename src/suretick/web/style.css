@@ -560,10 +560,7 @@ h1 {
   filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 55%, transparent));
 }
 
-}
-
 /* ---------------- Controls, Scenario Pills & Inputs ---------------- */
-.view { padding-top: 18px; }
 .intro { color: var(--ink); opacity: 0.86; max-width: 48em; margin: 0 0 14px; }
 .intro.small { font-size: 14px; margin-top: 12px; }
 .controls {
@@ -1019,7 +1016,8 @@ body.hero-ready .hero-stagger {
 .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .seg-row { display: flex; flex-wrap: wrap; gap: 4px 14px; }
-.candles { display: block; width: 100%; touch-action: none; }
+.candles { display: block; width: 100%; touch-action: pan-y; }
+figure.chart:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .contour { position: relative; }
 .contour canvas { cursor: crosshair; }
 .contour-read { margin-top: 8px; min-height: 3.2em; font-size: 13px; color: var(--muted); line-height: 1.45; }

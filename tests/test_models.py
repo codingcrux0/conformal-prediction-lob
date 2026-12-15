@@ -43,3 +43,35 @@ def test_row_predictor_matches_booster_predict_and_falls_back_cleanly():
         np.testing.assert_allclose(fast(x), expect, atol=1e-12)
         np.testing.assert_allclose(slow(x), expect, atol=1e-12)
         np.testing.assert_allclose(model.predict_row(x), expect, atol=1e-12)
+
+
+def test_two_class_window_gives_proper_probabilities_on_every_path():
+    import json
+
+    from suretick.live import SavedModel, model_to_dict
+    from suretick.models import LightGBM
+
+    rng = np.random.default_rng(3)
+    X = rng.normal(size=(600, 4))
+    y = (X[:, 0] > 0).astype(int) * 2  # classes 0 and 2 only: LightGBM then returns one column
+    m = LightGBM().fit(X, y)
+    row = m.predict_row(X[0])
+    assert row[1] == 0 and np.isclose(row.sum(), 1) and np.allclose(row, m.predict_proba(X[:1])[0], atol=1e-9)
+    saved = SavedModel(json.loads(json.dumps(model_to_dict(m))))
+    p = saved.predict_proba(X)
+    assert np.allclose(p.sum(1), 1) and (p[:, 1] == 0).all()
+    np.testing.assert_allclose(p, m.predict_proba(X), atol=1e-9)
+    np.testing.assert_allclose(saved.predict_row(X[5]), p[5], atol=1e-9)
+
+
+def test_refitting_clears_the_cached_row_predictor():
+    from suretick.models import LightGBM
+
+    rng = np.random.default_rng(4)
+    X = rng.normal(size=(600, 4))
+    m = LightGBM().fit(X, (X[:, 0] > 0).astype(int))
+    m.predict_row(X[0])
+    assert m._row is not None
+    m.fit(X, (X[:, 1] > 0).astype(int))
+    assert m._row is None
+    assert np.allclose(m.predict_row(X[0]), m.predict_proba(X[:1])[0], atol=1e-9)

@@ -54,7 +54,7 @@ def clean_shocks(root, symbol, first, last, busy, rules, cfg, n):
         if isinstance(prepare_window(root, symbol, t, rules, cfg, f"shock {t:%m-%d %H:%M}"), str):
             continue  # too many gaps: skipped by the rule, not by us
         story = SHOCK_STORY.format(t=f"{t:%H:%M} UTC", r=s["vol_ratio"], h=s["lookback_h"])
-        out.append((t, f"A sudden move, {t:%-d %b %H:%M} UTC", story))
+        out.append((t, f"A sudden move, {t.day} {t:%b %H:%M} UTC", story))
     return out
 
 
@@ -109,7 +109,7 @@ def main() -> None:
         windows.append(
             (
                 c,
-                f"A calm stretch, {c:%-d %b %H:%M} UTC",
+                f"A calm stretch, {c.day} {c:%b %H:%M} UTC",
                 "No scheduled news. A good system stays quiet here: few alarms and no needless retraining.",
                 None,
             )
@@ -122,7 +122,7 @@ def main() -> None:
         if isinstance(P, str):
             print(f"{title}: skipped ({P})")
             continue
-        when = f"{start:%-d %b %Y, %H:%M}–{end:%H:%M} UTC"
+        when = f"{start.day} {start:%b %Y, %H:%M}–{end:%H:%M} UTC"
         full = (
             f"{symbol.upper()} on Binance, {when}. {story} "
             "Trained on the first hour, calibrated on the next 20 minutes, then replayed."

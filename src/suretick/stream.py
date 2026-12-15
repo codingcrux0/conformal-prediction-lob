@@ -102,7 +102,8 @@ def bank_pick(scores: np.ndarray, cur: int, cfg: StreamConfig) -> int | None:
     n_b = scores.shape[1] // cfg.bank_batch
     if n_b < 4:
         return None
-    gain = scores[cur] - scores[:, : n_b * cfg.bank_batch]  # > 0: that model fits better
+    scores = scores[:, -n_b * cfg.bank_batch :]  # whole blocks of the newest rows
+    gain = scores[cur] - scores  # > 0: that model fits better
     blocks = gain.reshape(len(scores), n_b, cfg.bank_batch).mean(axis=2)
     half = n_b // 2
     mean = blocks.mean(axis=1)

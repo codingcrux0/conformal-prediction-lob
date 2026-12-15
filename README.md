@@ -110,7 +110,7 @@ git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev,research]"
-pytest                      # 163 tests
+pytest                      # 207 tests
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
 </details>
@@ -405,7 +405,7 @@ src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mo
 src/suretick/retrain.py  the rule that decides whether a retrained model replaces the shipped one
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners, check_install.py (the install test)
-tests/            163 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            207 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 

@@ -81,8 +81,12 @@ class TrustConfig:
     up_class: int = 2
     down_class: int = 0
     max_pending: int = 100_000  # forecasts allowed to wait for a label before ``decide`` refuses
-    n_sims: int = 200  # bootstrap replays that set the CUSUM threshold
+    n_sims: int = 200  # bootstrap replays that set the CUSUM threshold (a multiple of 20)
     seed: int = 0
+
+    def __post_init__(self) -> None:
+        if self.n_sims < 20 or self.n_sims % 20:
+            raise ValueError(f"n_sims must be a positive multiple of 20 (offset groups), got {self.n_sims}")
 
 
 @dataclass(frozen=True)
@@ -213,6 +217,8 @@ class TrustLayer:
         self.remap: OutputRemap | None = None
         self._remap_id = 0
         self.ad: dict | None = None  # the adapted mode's calibration, commit rule, ACI, CUSUM
+        # Known limit: ``_next_try`` counts rows since the change but ``_hist`` is capped, so adapter
+        # retries stop after ~adapt_max + 2*adapt_min matured rows of one stand-down.
         self._hist: deque = deque(maxlen=cfg.adapt_max + 2 * cfg.adapt_min)  # (t, raw probs, y)
         self._shadow: deque = deque(maxlen=cfg.recover_window)
         self._pair: deque = deque(maxlen=cfg.pair_window)  # raw score minus remapped score
@@ -417,6 +423,11 @@ class TrustLayer:
         )
 
     # ------------------------------------------------------------------ reading
+    def _stress(self, m: dict) -> float:
+        """CUSUM / threshold, held at 1 for the whole stand-down (the CUSUM itself resets on alarm)."""
+        s = float(m["cusum"].S / m["threshold"])
+        return max(s, 1.0) if self.state == "stand_down" else s
+
     def health(self) -> dict:
         """A plain snapshot for a dashboard."""
         if not self._calibrated:
@@ -424,7 +435,7 @@ class TrustLayer:
         m = self._in_use()
         return {
             "state": self.state,
-            "stress": float(m["cusum"].S / m["threshold"]),  # 0 calm .. 1 = stand down
+            "stress": self._stress(m),  # 0 calm .. 1 = stand down
             "recent_error": float(np.mean(self._recent_score)) if self._recent_score else float("nan"),
             "baseline_error": m["mean"],
             "coverage": float(np.mean(self._recent_cov)) if self._recent_cov else float("nan"),
@@ -495,5 +506,5 @@ def replay(layer: TrustLayer, probs: np.ndarray, y: np.ndarray, start: int, end:
         side[i] = {PULL_ASK: 1, PULL_BID: -1}.get(d.side, 0)
         committed[i] = d.committed
         m = layer._in_use()
-        stress[i] = m["cusum"].S / m["threshold"]
+        stress[i] = layer._stress(m)
     return TrustTrace(start, end, action, state, side, committed, stress, list(layer.events))

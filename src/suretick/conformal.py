@@ -169,8 +169,12 @@ class CommitControl:
         order = np.argsort(-p, kind="stable")
         hits = np.cumsum(np.asarray(self.ok_hist, dtype=float)[order])
         k = np.arange(1, len(p) + 1)
-        ok = (k >= self.min_n) & (hits >= self.goal * k)
-        self.lam = float(p[order][np.flatnonzero(ok)[-1]]) if ok.any() else np.inf
+        ps = p[order]
+        # Cut only between distinct probabilities: ``p_top >= lam`` takes a whole tie group, so a
+        # lucky prefix of a group must not qualify it.
+        group_end = np.r_[ps[1:] != ps[:-1], True]
+        ok = (k >= self.min_n) & (hits >= self.goal * k) & group_end
+        self.lam = float(ps[np.flatnonzero(ok)[-1]]) if ok.any() else np.inf
 
     def commits(self, p_top: float) -> bool:
         return bool(p_top >= self.lam)

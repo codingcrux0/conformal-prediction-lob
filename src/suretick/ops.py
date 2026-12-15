@@ -94,7 +94,18 @@ class Webhook:
                 self.failed += 1
 
     def close(self) -> None:
-        self._q.put(None)
+        """Tell the worker to stop. Never blocks: if the queue is full (a slow receiver), the oldest
+        waiting event is dropped to make room for the stop signal."""
+        while True:
+            try:
+                self._q.put_nowait(None)
+                return
+            except queue.Full:
+                try:
+                    self._q.get_nowait()
+                    self.dropped += 1
+                except queue.Empty:
+                    pass
 
 
 def _label(value: str) -> str:
@@ -113,7 +124,8 @@ def metrics_text(state: dict, ops: dict | None = None) -> str:
         out.append(f"{name}{labels} {value}")
 
     running = state.get("status") not in (None, "stopped")
-    gauge("suretick_up", "1 while a live market is streaming.", int(running))
+    streaming = state.get("status") in ("live", "learning")  # not while stale, reconnecting or in error
+    gauge("suretick_up", "1 while a live market is streaming.", int(streaming))
     gauge(
         "suretick_info",
         "Version and market.",

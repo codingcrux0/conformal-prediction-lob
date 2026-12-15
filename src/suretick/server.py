@@ -20,12 +20,16 @@ Routes
 from __future__ import annotations
 
 import errno
+import ipaddress
 import json
 import mimetypes
+import os
+import signal
 import sys
 import threading
 import webbrowser
 from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -37,6 +41,42 @@ from .updates import UpdateNotice
 MAX_UPLOAD = 150 * 2**20
 
 MAX_SEED = 10_000
+
+# Set here, not left to ``mimetypes`` (which reads the Windows registry, where .js may be text/plain: with
+# nosniff the browser would then refuse to run the app).
+CONTENT_TYPES = {
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".css": "text/css",
+    ".json": "application/json",
+    ".html": "text/html",
+    ".woff2": "font/woff2",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".csv": "text/csv",
+}
+LOCAL_NAMES = ("127.0.0.1", "localhost", "::1")
+
+
+def _hostname(value: str) -> str:
+    """The host part of a Host header value: no port, no brackets, lower case."""
+    value = value.strip().lower()
+    if value.startswith("["):
+        return value[1 : value.find("]")] if "]" in value else value
+    return value.rsplit(":", 1)[0] if value.count(":") == 1 else value
+
+
+def _is_loopback(address: str) -> bool:
+    try:
+        return ipaddress.ip_address(address).is_loopback
+    except ValueError:
+        return False
+
+
+class _Server(ThreadingHTTPServer):
+    # On Windows, address reuse lets a second server take a port that is already in use.
+    allow_reuse_address = os.name != "nt"
 
 
 def _analyze(data: bytes, step: float | None) -> dict:
@@ -55,12 +95,21 @@ class _Jobs:
         self.info: dict = {}
         self.lock = threading.Lock()
 
+    def busy(self) -> bool:
+        with self.lock:
+            return self.future is not None and not self.future.done()
+
     def submit(self, info: dict, fn, *args) -> bool:
         with self.lock:
             if self.future is not None and not self.future.done():
                 return False
-            self.info = info
-            self.future = self.pool.submit(fn, *args)
+            try:
+                future = self.pool.submit(fn, *args)
+            except BrokenProcessPool:  # a worker died (out of memory, crash): start a fresh pool
+                self.pool.shutdown(wait=False, cancel_futures=True)
+                self.pool = ProcessPoolExecutor(max_workers=1)
+                future = self.pool.submit(fn, *args)
+            self.info, self.future = info, future
             return True
 
     def start(self, scenario: str, seed: int) -> bool:
@@ -145,9 +194,10 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "suretick"
+        timeout = 60  # seconds a client may stall, so a dead upload cannot hold a thread forever
 
         def log_message(self, fmt, *args):  # quiet: one line per API call is plenty
-            if self.path.startswith("/api/"):
+            if getattr(self, "path", "").startswith("/api/"):  # unset for a malformed request line
                 super().log_message(fmt, *args)
 
         def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
@@ -164,8 +214,34 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
         def _json(self, obj, code: int = 200) -> None:
             self._send(code, json.dumps(obj).encode(), "application/json")
 
+        def _blocked(self, unsafe: bool) -> bool:
+            """On a loopback-only server, refuse requests that a web page in the user's browser could make:
+            a Host that is not this computer (DNS rebinding) and, for a POST, a foreign Origin (CSRF)."""
+            if not _is_loopback(self.server.server_address[0]):
+                return False  # published on purpose (e.g. a container): any name may reach it
+            host = self.headers.get("Host")
+            origin = self.headers.get("Origin")
+            bad = host is not None and _hostname(host) not in LOCAL_NAMES
+            if unsafe and origin is not None:
+                bad = bad or host is None or urlparse(origin).netloc.lower() != host.strip().lower()
+            if bad:
+                self.close_connection = True
+                self._json({"error": "request refused: wrong Host or Origin"}, 403)
+            return bad
+
+        def _parse(self):
+            try:
+                return urlparse(self.path)
+            except ValueError:
+                self._json({"error": "bad request"}, 400)
+                return None
+
         def do_GET(self):
-            url = urlparse(self.path)
+            if self._blocked(False):
+                return
+            url = self._parse()
+            if url is None:
+                return
             if url.path == "/api/status":
                 from .live import SYMBOLS, load_live_model
 
@@ -218,16 +294,28 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
                 result = jobs.result()
                 return self._json(result) if result else self._json({"error": "no finished run"}, 404)
             rel = "index.html" if url.path in ("", "/") else url.path.lstrip("/")
-            target = (root / rel).resolve()
-            if root not in target.parents or not target.is_file():  # no path traversal
+            try:
+                target = (root / rel).resolve()
+                found = root in target.parents and target.is_file()  # no path traversal
+            except (ValueError, OSError):  # e.g. a NUL byte in the path
+                found = False
+            if not found:
                 return self._send(404, b"Not found", "text/plain; charset=utf-8")
-            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            ctype = (
+                CONTENT_TYPES.get(target.suffix.lower())
+                or mimetypes.guess_type(target.name)[0]
+                or "application/octet-stream"
+            )
             if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
                 ctype += "; charset=utf-8"
             self._send(200, target.read_bytes(), ctype)
 
         def do_POST(self):
-            url = urlparse(self.path)
+            if self._blocked(True):
+                return
+            url = self._parse()
+            if url is None:
+                return
             q = parse_qs(url.query)
             if url.path == "/api/run":
                 return self._run(q)
@@ -258,6 +346,18 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
             started = jobs.start(scenario, seed)
             return self._json({"started": started, **jobs.state()}, 202 if started else 409)
 
+        def _drain(self, length: int) -> None:
+            """Read and drop an upload we are not going to use, a piece at a time."""
+            try:
+                while length > 0:
+                    chunk = self.rfile.read(min(length, 1 << 20))
+                    if not chunk:
+                        break
+                    length -= len(chunk)
+            except OSError:
+                pass
+            self.close_connection = True
+
         def _analyze(self, q):
             try:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -268,7 +368,16 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
                 return self._json({"error": "step must be between 0 and 3600 seconds"}, 400)
             if not 0 < length <= MAX_UPLOAD:
                 return self._json({"error": f"upload a CSV file of at most {MAX_UPLOAD // 2**20} MB"}, 413)
-            data = self.rfile.read(length)
+            if jobs.busy():  # say so before taking the file into memory
+                self._drain(length)
+                return self._json({"started": False, **jobs.state()}, 409)
+            try:
+                data = self.rfile.read(length)
+            except OSError:  # the upload stalled (timeout) or the client went away
+                self.close_connection = True
+                return
+            if len(data) < length:
+                return self._json({"error": "the upload ended early"}, 400)
             from .analyze import BookError, read_book_csv
 
             try:  # check the file now, so mistakes are reported at once, not after a minute
@@ -286,7 +395,7 @@ def bind(host: str, port: int, handler, fallback: bool = False) -> ThreadingHTTP
     next free port if ``fallback`` is set (the default port), otherwise stop with a plain message."""
     for candidate in range(port, port + (20 if fallback else 1)):
         try:
-            httpd = ThreadingHTTPServer((host, candidate), handler)
+            httpd = _Server((host, candidate), handler)
         except OSError as e:
             if e.errno != errno.EADDRINUSE:
                 raise
@@ -299,6 +408,10 @@ def bind(host: str, port: int, handler, fallback: bool = False) -> ThreadingHTTP
         f"Open http://{host}:{port}/ to use it, or start this one on another port: "
         f"suretick serve --port {port + 10}"
     )
+
+
+def _raise_interrupt(signum, frame):
+    raise KeyboardInterrupt
 
 
 def serve(
@@ -317,11 +430,21 @@ def serve(
     print(f"suretick is running at {url}  (press Ctrl+C to stop)", flush=True)
     if open_browser:
         threading.Timer(0.4, webbrowser.open, args=(url + page,)).start()
+    previous = None
+    try:  # `docker stop` and `kill` send SIGTERM: shut down as for Ctrl+C (stop streaming, flush the log)
+        previous = signal.signal(signal.SIGTERM, _raise_interrupt)
+    except (ValueError, OSError):  # not the main thread, or no such signal here
+        pass
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:
+        if previous is not None:
+            try:
+                signal.signal(signal.SIGTERM, previous)
+            except (ValueError, OSError):
+                pass
         httpd.server_close()
         live.stop()
         jobs.pool.shutdown(wait=False, cancel_futures=True)

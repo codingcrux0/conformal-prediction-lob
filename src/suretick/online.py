@@ -44,7 +44,7 @@ class OnlineFeatures:
     def update(self, bid_px, bid_sz, ask_px, ask_sz) -> np.ndarray:
         """Arrays of length ``levels`` (best level first). Returns the feature row in
         ``build_features`` column order; NaN until every window has filled."""
-        bp, bs, ap, as_ = (np.asarray(a, dtype=float) for a in (bid_px, bid_sz, ask_px, ask_sz))
+        bp, bs, ap, as_ = (np.array(a, dtype=float) for a in (bid_px, bid_sz, ask_px, ask_sz))
         k, L = self.k, self.L
         if self.prev is None:
             e = np.zeros(L)

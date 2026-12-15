@@ -94,12 +94,12 @@ def evaluate(P, scenario: str, label, seed: int, cfg: StreamConfig, during: int)
         com = commit_decisions(probs, P.y, P.start, end, cfg.h)[idx]
         variants = {"argmax": argmax_side, "commit": np.where(com, argmax_side, 0)}
         traces = {}
-        for label, adapt in (("stand_down", False), ("trust", True)):
+        for kind, adapt in (("stand_down", False), ("trust", True)):
             layer = TrustLayer(TrustConfig(adapt=adapt, horizon=cfg.h, seed=seed)).calibrate(
                 cal_probs, P.y[P.cal]
             )
-            traces[label] = replay(layer, probs, P.y, P.start, end, cfg.h)
-            variants[label] = traces[label].side
+            traces[kind] = replay(layer, probs, P.y, P.start, end, cfg.h)
+            variants[kind] = traces[kind].side
         for variant, side in variants.items():
             v = side_value_steps(side, mv, hs)
             row = {"scenario": scenario, "seed": label, "policy": f"{system}+{variant}"}

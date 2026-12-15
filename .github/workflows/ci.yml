@@ -3,6 +3,8 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
 jobs:
   test:
     runs-on: ${{ matrix.os }}
@@ -60,4 +62,6 @@ jobs:
           docker run -d --name app -p 127.0.0.1:8000:8000 suretick
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8000/api/status && break; sleep 1; done
           curl -sf -o page.html http://127.0.0.1:8000/ && grep -q "suretick" page.html
-          docker logs app
+      - name: Container log
+        if: always()
+        run: docker logs app

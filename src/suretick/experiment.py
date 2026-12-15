@@ -58,6 +58,11 @@ def prepare(
     finite = np.isfinite(feats.to_numpy()).all(axis=1)
     first = int(np.argmax(finite))  # first row after every trailing window has filled
     train, cal = purged_split(first, n_train, n_cal, cfg.embargo)
+    if cal.stop + cfg.h > len(book):
+        raise ValueError(
+            "book too short for the requested train and calibration windows: "
+            f"need {cal.stop + cfg.h} rows, have {len(book)}"
+        )
     move = forward_move_ticks(book, cfg.h, tick)
     if theta_rule == "spread":
         theta = theta_from_spread(feats["spread_ticks"].iloc[train])

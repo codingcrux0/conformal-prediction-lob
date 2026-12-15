@@ -12,6 +12,8 @@ on:
         description: "what to install, e.g. suretick==0.5.12 (blank: the newest on PyPI)"
         type: string
         default: "suretick"
+permissions:
+  contents: read
 jobs:
   install:
     runs-on: ${{ matrix.os }}

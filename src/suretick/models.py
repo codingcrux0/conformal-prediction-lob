@@ -32,7 +32,10 @@ def load_lightgbm():
 
 
 def _full_proba(probs: np.ndarray, seen: np.ndarray) -> np.ndarray:
-    """Expand probabilities to all 3 classes when training saw only some of them."""
+    """Expand probabilities to all 3 classes when training saw only some of them. With exactly two
+    classes LightGBM uses a binary objective and returns one column, P(the higher class)."""
+    if probs.shape[1] == 1 and len(seen) == 2:
+        probs = np.hstack([1 - probs, probs])
     out = np.zeros((probs.shape[0], N_CLASSES))
     out[:, seen] = probs
     return out
@@ -165,6 +168,7 @@ class LightGBM:
         self.params.update(overrides)
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> LightGBM:
+        self._row = None  # a cached row predictor belongs to the old booster
         # A quiet retraining window can lack a class; with a single class, trees cannot be
         # grown at all, so fall back to class frequencies instead of crashing a live refit.
         self.model_ = Majority() if len(np.unique(y)) < 2 else load_lightgbm().LGBMClassifier(**self.params)

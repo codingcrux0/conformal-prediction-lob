@@ -136,3 +136,11 @@ def test_a_coarse_clock_keeps_every_row_and_averages_the_spacing():
     book, step = read(df)
     assert len(book) == len(df) and step == pytest.approx(0.1, rel=0.01)
     assert any("coarse clock" in n for n in book.attrs["notes"])
+
+
+def test_a_gzipped_file_is_read_by_path(tmp_path):
+    raw = book_of().to_csv(index=False).encode()  # comma separated
+    path = tmp_path / "book.csv.gz"
+    path.write_bytes(gzip.compress(raw))
+    assert len(read_book_csv(path)[0]) > MIN_ROWS
+    assert len(read_book_csv(str(path))[0]) > MIN_ROWS

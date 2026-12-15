@@ -341,3 +341,24 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
 - **0.5.13 (15 Dec): chart buttons removed.** Owner: the trackpad is enough. The back, forward, minus and plus
   buttons in the candle chart bar are gone (and `zoomTime`); drag or sideways swipe scrolls, pinch or the wheel on
   the time row zooms. Only the **Live** button remains, and it shows only while the chart is scrolled back.
+- **0.5.14 (15 Dec): full code review and fixes.** Rushank's legend-size CSS fix (`figure.chart svg` was stretching
+  legend icons) reviewed and kept. Four independent line-by-line reviews of all 12,800 lines, every finding
+  reproduced before fixing. Engine: a failing step now shows "error" instead of freezing the page; a failed first
+  training retries after 60 s, not every step; a bad `--log-dir` no longer reads as a network error; a two-class
+  training window gave wrong probabilities (one LightGBM column written into both slots), fixed everywhere; the
+  retrain gate now tests on blocks of 30 rows (row-level test falsely promoted 27% of equal models, now about 6%);
+  `suretick_up` is 0 unless a market is streaming; `python -m suretick` returns the exit code; model files are saved
+  atomically; webhook close never blocks. Core: commit threshold no longer accepts a lucky prefix of tied
+  probabilities; trust `stress` reads 1 during a stand-down (was 0); online features copy their inputs; clear errors
+  for a too-short book, a bad `n_sims`, and blank `move_ticks`. Server: a crashed worker no longer breaks the app
+  (pool rebuilt), requests with a foreign Host or Origin get 403 on a loopback server (DNS rebinding and
+  cross-site POSTs), `analyze book.csv.gz` works, fixed content types (a Windows registry could serve `.js` as
+  text), malformed requests get an answer, a busy job refuses a second upload before reading it, 60 s socket
+  timeout, SIGTERM shuts down cleanly (`docker stop`), bad CLI arguments give one line not a traceback, `--port 0`
+  is an error. Release workflow now runs ruff and the tests before publishing. Frontend: chart is keyboard
+  operable (arrows scroll, + / - zoom, Home resets) and pinch works on touch; vertical swipes scroll the page
+  again (`touch-action: pan-y`); stray `}` and its dropped rule removed without changing the look; stale-response
+  guards for tabs and live polling; Stop no longer restarts when you return to the page; failed fetches show a
+  message instead of a stuck button. Not done (noted): the trust adapter stops retrying after about 3,900 rows of
+  one stand-down (changing it would move published trust numbers), `:has()` needs Firefox 121+, HEAD requests get 501.
+

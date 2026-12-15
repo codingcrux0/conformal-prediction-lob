@@ -39,10 +39,10 @@ class BookError(ValueError):
     """The uploaded data cannot be analysed; the message says why, in plain words."""
 
 
-def _raw_bytes(source: bytes | str | Path) -> bytes | Path | str:
+def _raw_bytes(source: bytes | str | Path) -> bytes:
     """The file's bytes, un-gzipped when needed (checked against the size limit while unpacking)."""
     if not isinstance(source, bytes):
-        return source
+        source = Path(source).read_bytes()
     if source[:2] == b"\x1f\x8b":
         d = zlib.decompressobj(31)
         try:
@@ -54,9 +54,8 @@ def _raw_bytes(source: bytes | str | Path) -> bytes | Path | str:
     return source
 
 
-def _separator(source) -> str:
-    head = source[:4096] if isinstance(source, bytes) else Path(source).read_bytes()[:4096]
-    line = head.decode("utf-8", errors="ignore").lstrip("\ufeff").split("\n", 1)[0]
+def _separator(source: bytes) -> str:
+    line = source[:4096].decode("utf-8", errors="ignore").lstrip("\ufeff").split("\n", 1)[0]
     counts = {sep: line.count(sep) for sep in (",", ";", "\t", "|")}
     best = max(counts, key=counts.get)
     return best if counts[best] else ","
@@ -84,7 +83,7 @@ def read_book_csv(source: bytes | str | Path) -> tuple[pd.DataFrame, float | Non
     source = _raw_bytes(source)
     try:
         raw = pd.read_csv(
-            io.BytesIO(source) if isinstance(source, bytes) else source,
+            io.BytesIO(source),
             sep=_separator(source),
             nrows=MAX_ROWS + 1,
         )

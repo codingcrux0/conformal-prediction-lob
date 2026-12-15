@@ -84,8 +84,10 @@ def read_forecasts(source: bytes | str | Path) -> tuple[np.ndarray, np.ndarray, 
     if {"move_ticks", "half_spread_ticks"} <= set(raw.columns):
         move = pd.to_numeric(raw["move_ticks"], errors="coerce").to_numpy(float)
         half = pd.to_numeric(raw["half_spread_ticks"], errors="coerce").to_numpy(float)
-        if np.isfinite(move[:last]).all() and np.isfinite(half[:last]).all():
-            econ = (np.nan_to_num(move), np.nan_to_num(half))
+        for name, col in (("move_ticks", move), ("half_spread_ticks", half)):
+            if not np.isfinite(col[:last]).all():
+                raise ForecastError(f"the {name} column has blank or non-numeric values")
+        econ = (np.nan_to_num(move), np.nan_to_num(half))
     if len(raw) < MIN_ROWS:
         raise ForecastError(f"too few rows: {len(raw):,} (need at least {MIN_ROWS:,})")
     return probs, y, econ

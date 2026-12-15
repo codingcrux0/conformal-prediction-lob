@@ -50,9 +50,9 @@ const SYMBOL_NAMES = {
 const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const state = {
-  view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
+  reqId: 0, view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
   focus: "regime_bank", mapMetric: "coverage", priceKind: "candles", priceBucket: 5, pxKind: "candles", pxGroup: 3, pxCalls: true, priceCalls: true, charts: [], server: null, uploaded: null,
-  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0, tab: "market", zoom: { y: 1, n: 60, volH: 56, end: null }, view: null },
+  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0, gen: 0, stopped: false, tab: "market", zoom: { y: 1, n: 60, volH: 56, end: null }, view: null },
 };
 
 function svg(tag, attrs = {}, parent) {
@@ -399,10 +399,13 @@ function renderPrice() {
   const candles = [], marks = [];
   for (let i = 0; i < n; i += k) {
     const j = Math.min(i + k, n) - 1, hs = d.price.h.slice(i, j + 1), ls = d.price.l.slice(i, j + 1);
-    if (d.price.o[i] == null || d.price.c[j] == null) continue;
-    candles.push({ t: d.x[i] - bm, o: d.price.o[i], c: d.price.c[j], h: Math.max(...hs.filter((v) => v != null)), l: Math.min(...ls.filter((v) => v != null)), n: j - i + 1 });
+    const o = d.price.o[i], c = d.price.c[j];
+    if (o == null || c == null) continue;
+    // A slice with no highs or lows still has its open and close, so the candle is never infinite.
+    candles.push({ t: d.x[i] - bm, o, c, h: Math.max(o, c, ...hs.filter((v) => v != null)), l: Math.min(o, c, ...ls.filter((v) => v != null)), n: j - i + 1 });
     marks.push({ call: pol.call[j], hit: pol.hit[j], sure: pol.sure[j] });
   }
+  if (candles.length < 2) { box.hidden = true; return; }
   const lo = Math.min(...candles.map((c) => c.l)), hi = Math.max(...candles.map((c) => c.h));
   const digits = Math.min(6, Math.max(0, 2 - Math.floor(Math.log10(Math.max(hi - lo, 1e-9)))));
   document.querySelectorAll("#pxKind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === state.pxKind)));
@@ -559,8 +562,13 @@ const LOOK_AT = {
   data: "This is your file, replayed from the point where the model's training and calibration data end.",
 };
 
+const LOAD_FAIL = "Could not load this page's data. Check your connection and try again.";
+function loadFailed(on) { const m = $("loadMsg"); m.textContent = on ? LOAD_FAIL : ""; m.hidden = !on; }
+
 async function showView(view, arg) {
   state.view = view;
+  state.reqId++;  // a page still loading for the last tab is not wanted any more
+  loadFailed(false);
   document.querySelectorAll("#views button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.v === view)));
   for (const v of VIEWS) $("v-" + v).hidden = v !== view;
   const tabs = $("views"), on = tabs.querySelector('button[aria-selected="true"]');
@@ -594,7 +602,18 @@ async function loadScenario(name) {
   state.scenario = name;
   setHash("sim/" + name);
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.s === name)));
-  state.data = await (await fetch(`data/${name}_seed0.json`, { cache: "no-cache" })).json();
+  const req = ++state.reqId;  // if another tab is clicked before this answer arrives, the older answer is dropped
+  loadFailed(false);
+  try {
+    const d = await (await fetch(`data/${name}_seed0.json`, { cache: "no-cache" })).json();
+    if (req !== state.reqId) return;
+    state.data = d;
+  } catch {
+    if (req !== state.reqId) return;
+    state.data = null;
+    if (state.view === "sim") { render(); loadFailed(true); }
+    return;
+  }
   if (state.view === "sim") render();
 }
 
@@ -605,7 +624,18 @@ async function showReal(id) {
   state.real = w.id;
   setHash("real/" + w.id);
   document.querySelectorAll("#realTabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.r === w.id)));
-  state.data = await (await fetch(`data/real_${w.id}.json`, { cache: "no-cache" })).json();
+  const req = ++state.reqId;
+  loadFailed(false);
+  try {
+    const d = await (await fetch(`data/real_${w.id}.json`, { cache: "no-cache" })).json();
+    if (req !== state.reqId) return;
+    state.data = d;
+  } catch {
+    if (req !== state.reqId) return;
+    state.data = null;
+    if (state.view === "real") { render(); loadFailed(true); }
+    return;
+  }
   if (state.view === "real") render();
 }
 
@@ -629,7 +659,7 @@ function buildTabs() {
   $("priceCalls").addEventListener("change", (e) => { state.priceCalls = e.target.checked; renderLiveCharts(); });
   document.querySelectorAll("#priceKind button").forEach((b) => b.addEventListener("click", () => { state.priceKind = b.dataset.k; renderLiveCharts(); }));
   document.querySelectorAll("#priceBucket button").forEach((b) => b.addEventListener("click", () => { state.priceBucket = +b.dataset.s; renderLiveCharts(); }));
-  $("priceLive").addEventListener("click", () => { state.live.zoom.end = null; redrawSoon(); });
+  $("priceLive").addEventListener("click", () => { state.live.zoom.end = null; redrawSoon(); $("l-price").focus(); });  // the button hides now: keep the keyboard on the chart
   document.querySelectorAll("#mapMetric button").forEach((b) => b.addEventListener("click", () => { state.mapMetric = b.dataset.m; renderTrustMap(); }));
   document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => {
     const v = b.dataset.v, arg = v === "sim" ? state.scenario : v === "real" ? state.real : v === "live" ? state.live.symbol : "";
@@ -642,7 +672,7 @@ function buildTabs() {
 // ---------------------------------------------------------------- server features
 
 async function pollJob(msg, okText) {
-  for (;;) {
+  for (let i = 0; i < 600; i++) {  // 15 minutes at most
     await sleep(1500);
     const job = await (await fetch("api/job")).json();
     if (job.state === "done") {
@@ -650,8 +680,13 @@ async function pollJob(msg, okText) {
       return await (await fetch("api/result")).json();
     }
     if (job.state === "error") { msg.textContent = "It failed: " + job.error; return null; }
+    if (job.state !== "running") { msg.textContent = "The app stopped working on it. Try again."; return null; }
   }
+  msg.textContent = "This is taking too long. Check the app's window, then try again.";
+  return null;
 }
+
+const LOST = "Lost contact with the app. Is SureTick still running?";
 
 function setupRun() {
   const form = $("run");
@@ -662,12 +697,14 @@ function setupRun() {
     if (!Number.isInteger(seed) || seed < 0 || seed > 10000) { msg.textContent = "Use a whole number from 0 to 10000."; return; }
     btn.disabled = true;
     msg.textContent = "Running. This takes about a minute.";
-    const start = await fetch(`api/run?scenario=${encodeURIComponent(state.scenario)}&seed=${seed}`, { method: "POST" });
-    if (start.status === 409) msg.textContent = "Another job is running; waiting for it first.";
-    else if (!start.ok) { msg.textContent = "Could not start the run."; btn.disabled = false; return; }
-    const result = await pollJob(msg, `Showing seed ${seed}.`);
-    if (result && state.view === "sim") { state.data = result; render(); }
-    btn.disabled = false;
+    try {
+      const start = await fetch(`api/run?scenario=${encodeURIComponent(state.scenario)}&seed=${seed}`, { method: "POST" });
+      if (start.status === 409) { msg.textContent = "Another run is in progress; try again in a moment."; return; }  // its result is not this seed's
+      if (!start.ok) { msg.textContent = "Could not start the run."; return; }
+      const result = await pollJob(msg, `Showing seed ${seed}.`);
+      if (result && state.view === "sim") { state.data = result; render(); }
+    } catch { msg.textContent = LOST; }
+    finally { btn.disabled = false; }
   });
 }
 
@@ -680,24 +717,24 @@ function setupUpload() {
     if (!file) { msg.textContent = "Choose a CSV file first."; return; }
     btn.disabled = true;
     msg.textContent = "Uploading and checking the file.";
-    const q = step ? `?step=${encodeURIComponent(step)}` : "";
-    const res = await fetch("api/analyze" + q, { method: "POST", body: file, headers: { "Content-Type": "text/csv" } });
-    if (!res.ok && res.status !== 409) {
-      const err = await res.json().catch(() => ({}));
-      msg.textContent = err.error ? "That file cannot be used: " + err.error + "." : "The upload failed.";
-      btn.disabled = false;
-      return;
-    }
-    msg.textContent = res.status === 409 ? "Another job is running; try again in a minute." : "Analysing. This takes about a minute for 25,000 rows, and a few minutes at most.";
-    if (res.status !== 409) {
+    try {
+      const q = step ? `?step=${encodeURIComponent(step)}` : "";
+      const res = await fetch("api/analyze" + q, { method: "POST", body: file, headers: { "Content-Type": "text/csv" } });
+      if (res.status === 409) { msg.textContent = "Another job is running; try again in a minute."; return; }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        msg.textContent = err.error ? "That file cannot be used: " + err.error + "." : "The upload failed.";
+        return;
+      }
+      msg.textContent = "Analysing. This takes about a minute for 25,000 rows, and a few minutes at most.";
       const result = await pollJob(msg, "Done. Scroll down for the results.");
       if (result) {
         result.title = file.name;
         state.uploaded = result;
         if (state.view === "data") { state.data = result; render(); }
       }
-    }
-    btn.disabled = false;
+    } catch { msg.textContent = LOST; }
+    finally { btn.disabled = false; }
   });
 }
 
@@ -716,19 +753,23 @@ function setupLive(status) {
     await startLive(sel.value);
   });
   $("liveStop").addEventListener("click", async () => {
-    await fetch("api/live/stop", { method: "POST" });
-    stopPolling();
+    state.live.stopped = true;  // so coming back to this page does not start it again
+    stopPolling();  // first, so an answer still on its way cannot overwrite the message below
     $("liveStop").disabled = true;
     $("liveMsg").textContent = "Stopped.";
+    try { await fetch("api/live/stop", { method: "POST" }); }
+    catch { $("liveMsg").textContent = "Could not reach the app to stop it. Is SureTick still running?"; }
   });
 }
 
 async function showLive(arg) {
   setHash("live" + (state.live.symbol ? "/" + state.live.symbol : ""));
   if (!state.server) { $("liveOffline").hidden = false; return; }
-  if (arg && SYMBOL_NAMES[arg] && !state.live.timer) { $("symbol").value = arg; startLive(arg); return; }
+  if (arg && SYMBOL_NAMES[arg] && !state.live.timer && !(state.live.stopped && arg === state.live.symbol)) { $("symbol").value = arg; startLive(arg); return; }
   if (!state.live.symbol) {  // a market may already be streaming (page reloaded, second tab)
-    const s = await (await fetch("api/live/state")).json().catch(() => ({}));
+    let s = {};
+    try { s = await (await fetch("api/live/state")).json(); }
+    catch { $("liveMsg").textContent = LOST; }
     if (s.symbol && s.status !== "stopped") {
       state.live.symbol = s.symbol;
       $("symbol").value = s.symbol;
@@ -737,12 +778,16 @@ async function showLive(arg) {
       setHash("live/" + s.symbol);
     }
   }
-  if (state.live.symbol && !state.live.timer) startPolling();
+  if (state.live.symbol && !state.live.timer && !state.live.stopped) startPolling();
 }
 
 async function startLive(symbol) {
-  const res = await fetch(`api/live/start?symbol=${encodeURIComponent(symbol)}`, { method: "POST" });
+  let res;
+  try { res = await fetch(`api/live/start?symbol=${encodeURIComponent(symbol)}`, { method: "POST" }); }
+  catch { $("liveMsg").textContent = LOST; return; }
   if (!res.ok) { $("liveMsg").textContent = "Could not start live mode."; return; }
+  state.live.stopped = false;
+  state.live.gen++;  // answers to the old requests are not wanted
   if (state.live.symbol !== symbol) { state.live.points = []; state.live.count = 0; state.live.zoom.end = null; }
   state.live.symbol = symbol;
   setHash("live/" + symbol);
@@ -754,20 +799,21 @@ async function startLive(symbol) {
 function startPolling() {
   stopPolling();
   state.live.since = Date.now();
+  const gen = ++state.live.gen;  // an answer that arrives after a stop, a restart or another coin is dropped
   let busy = false;  // a slow answer must not be followed by a second request for the same points
   const tick = async () => {
     if (busy) return;
     busy = true;
     try {
-      const r = await fetch(`api/live/state?since=${state.live.count}`);
-      renderLive(await r.json());
-    } catch { $("liveMsg").textContent = "Lost contact with the app. Is SureTick still running?"; }
+      const s = await (await fetch(`api/live/state?since=${state.live.count}`)).json();
+      if (gen === state.live.gen && !(s.symbol && s.symbol !== state.live.symbol)) renderLive(s);
+    } catch { if (gen === state.live.gen) $("liveMsg").textContent = LOST; }
     busy = false;
   };
   tick();
   state.live.timer = setInterval(tick, 1000);
 }
-function stopPolling() { clearInterval(state.live.timer); state.live.timer = null; }
+function stopPolling() { clearInterval(state.live.timer); state.live.timer = null; state.live.gen++; }
 // A background tab's timer runs about once a minute: when the page comes back, fetch what was missed at once.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.live.timer) startPolling();
@@ -1130,6 +1176,7 @@ function renderLiveCharts() {
     const why = late ? "Still no data from Binance. Check the internet connection and turn off any VPN, then press Start again."
       : `${s.message || "Connecting to Binance"}. The charts fill in as data arrives.`;
     LIVE_HOSTS.forEach((id) => { $(id).querySelector(":scope > svg")?.remove(); chartNote($(id), why); });  // also clears a past session
+    $("l-price")._cs = null;  // the candle handlers must not act on the svg just removed
     return;
   }
   LIVE_HOSTS.forEach((id) => chartNote($(id), null));
@@ -1176,7 +1223,7 @@ function renderLiveCharts() {
       state.live.view = { candles: all2, endIdx, count };
       const behind = endIdx < all2.length - 1;
       $("priceNav").hidden = !behind;  // the Live button is only needed while looking back
-      if (!behind && want > Math.max(ZOOM_DEFAULT.n, all2.length)) $("priceNote").textContent = "Showing everything since this page opened. Pinch to zoom in.";
+      if (!behind && want > Math.max(ZOOM_DEFAULT.n, all2.length)) $("priceNote").textContent = "Showing everything since this page opened. Pinch (two fingers, or a trackpad) or scroll on the time row to zoom in.";
       if (behind) $("priceNote").textContent = `Looking back ${minuteLabel(all2[all2.length - 1].t - all2[endIdx].t)} from the latest. Press Live to return.`;
       const shown = all2.slice(Math.max(0, endIdx + 1 - count), endIdx + 1);  // a fixed number of columns
       candleChart = SureCandles.draw($("l-price"), {
@@ -1189,6 +1236,7 @@ function renderLiveCharts() {
         up: css("--s3"), down: css("--s2"), label: "Live price as candlesticks", height: matchMedia("(max-width: 760px)").matches ? 360 : Math.max(320, $("l-price").clientHeight), tip: showTip, hideTip: () => { $("tip").hidden = true; },
       });
     } else {
+      $("l-price")._cs = null;  // the line chart replaces the candles: their handlers have nothing to act on
       group.push(drawChart($("l-price"), { x, series: [{ name: "Mid price", color: css("--s1"), values: pts.map((p) => p.mid) }], domain: [lo, hi], left: 72, fmt: { axis: axisFmt, tip: tipFmt }, label: "Live mid price", height: 180, xDomain, still: true }, group));
     }
   }
@@ -1265,7 +1313,7 @@ async function main() {
   $("copyInstall").addEventListener("click", async (e) => {
     const b = e.currentTarget;
     try { await navigator.clipboard.writeText(install); b.textContent = "Copied"; }
-    catch { b.textContent = "Press Ctrl+C"; getSelection().selectAllChildren($("installCmd")); }
+    catch { b.textContent = /mac/i.test(navigator.platform) ? "Press ⌘C" : "Press Ctrl+C"; getSelection().selectAllChildren($("installCmd")); }
     setTimeout(() => { b.textContent = "Copy"; }, 1800);
   });
   state.server = await detectServer();
@@ -1290,8 +1338,7 @@ async function main() {
     } else if (view && state.index.some((x) => x.scenario === view)) await showView("sim", view);  // old links: #recurring
     else await showView("home");
   };
-  await route();
-  addEventListener("hashchange", route);  // the start buttons, back and forward
+  addEventListener("hashchange", route);  // the start buttons, back and forward (before the first route, which may fail)
   // A rebuild that only follows a new width or a theme change is not a new chart: it must not play the entrance
   // again (that flash looks like blinking), so drawChart and effects.js are told to skip it.
   const redraw = () => {
@@ -1309,5 +1356,6 @@ async function main() {
     timer = setTimeout(redraw, 120);
   }).observe(document.querySelector("main"));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+  await route();
 }
 if (!STALE) main();
