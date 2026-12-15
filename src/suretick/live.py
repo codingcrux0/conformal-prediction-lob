@@ -268,6 +268,7 @@ class LiveEngine:
         self.fc_lat: deque[float] = deque(maxlen=5000)  # seconds from snapshot to forecast
         self.book = None
         self.imbalance = 0.0
+        self._activity = 0.0  # order-book activity since the last chart point (not traded volume)
         self.ks_stat = self.ks_limit = None
 
     @classmethod
@@ -324,6 +325,7 @@ class LiveEngine:
             self._compact()
         t, i = self.t, self._i(self.t)
         x = self.feats.update(bid_px, bid_sz, ask_px, ask_sz)
+        self._activity += self.feats.flow
         t_feat = time.perf_counter() - t0
         self.X[i] = x
         self.mid[i] = (float(bid_px[0]) + float(ask_px[0])) / 2
@@ -620,12 +622,14 @@ class LiveEngine:
                 else None,
                 "spread": round(2 * float(self.half_spread[self._i(t)]), 2),
                 "imb": round(self.imbalance, 3),
+                "act": round(self._activity, 4),
                 "cusum": round(self.cusum.S / self.cusum.threshold, 3) if self.cusum else None,
                 "ks": round(self.ks_stat / self.ks_limit, 3) if self.ks_stat is not None else None,
                 # The forecast whose outcome just arrived: when made, what it said, whether right.
                 **(self.last_call or {}),
             }
         )
+        self._activity = 0.0
         self.series_count += 1
 
     def _latency(self) -> dict | None:

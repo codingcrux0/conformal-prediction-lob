@@ -52,7 +52,7 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const state = {
   view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
   focus: "regime_bank", mapMetric: "coverage", priceKind: "candles", priceBucket: 5, pxKind: "candles", pxGroup: 3, pxCalls: true, priceCalls: true, charts: [], server: null, uploaded: null,
-  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0 },
+  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0, tab: "market", zoom: { y: 1, n: 60, volH: 56 } },
 };
 
 function svg(tag, attrs = {}, parent) {
@@ -703,6 +703,7 @@ function setupUpload() {
 // ---------------------------------------------------------------- live
 
 function setupLive(status) {
+  setupDash();
   $("liveForm").hidden = false;
   const sel = $("symbol");
   for (const s of status.symbols) {
@@ -752,23 +753,78 @@ async function startLive(symbol) {
 function startPolling() {
   stopPolling();
   state.live.since = Date.now();
+  let busy = false;  // a slow answer must not be followed by a second request for the same points
   const tick = async () => {
+    if (busy) return;
+    busy = true;
     try {
       const r = await fetch(`api/live/state?since=${state.live.count}`);
       renderLive(await r.json());
     } catch { $("liveMsg").textContent = "Lost contact with the app. Is SureTick still running?"; }
+    busy = false;
   };
   tick();
   state.live.timer = setInterval(tick, 1000);
 }
 function stopPolling() { clearInterval(state.live.timer); state.live.timer = null; }
+// A background tab's timer runs about once a minute: when the page comes back, fetch what was missed at once.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.live.timer) startPolling();
+});
+
+// The headline under the forecast chips ("Not sure", "Confident: Up") with its explanation under it.
+function setCall(kind, head, detail) {
+  const c = $("liveCall");
+  setText(c, head);
+  if (c.dataset.kind !== kind) c.dataset.kind = kind;
+  setText($("liveVerdict"), detail);
+}
+
+// The four numbers at the foot of the forecast card: built once, then only the text changes.
+function renderStrip(s) {
+  const items = $("liveStrip").querySelectorAll(".strip-item");
+  const vals = [
+    [pct(s.coverage), "Promise: 90%"],
+    [pct(s.accuracy), "of the top guesses"],
+    [pct(s.commit_accuracy), `“Not sure” ${pct(s.abstention)} of the time`],
+    [(s.matured || 0).toLocaleString(), "forecasts"],
+  ];
+  vals.forEach(([v, sub], i) => { const [, b, small] = items[i].children; setText(b, v); setText(small, sub); });
+}
+
+// Three dashboard pages: the market (forecast on the left, chart on the right), the accuracy numbers, and every graph.
+// Charts are only drawn for the page that is showing (a hidden chart has no width to be drawn at).
+const DASH_TABS = ["market", "acc", "graphs"];
+function setDashTab(name, focus) {
+  state.live.tab = name;
+  if (state.view === "live") setHash("live" + (state.live.symbol ? "/" + state.live.symbol : "") + (name === "market" ? "" : "/" + name));
+  for (const t of DASH_TABS) {
+    const on = t === name, b = $("dt-" + t);
+    $("dp-" + t).hidden = !on;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+  }
+  renderLiveCharts();
+}
+function setupDash() {
+  const tabs = $("dashTabs");
+  tabs.addEventListener("click", (e) => { const b = e.target.closest("button[data-t]"); if (b) setDashTab(b.dataset.t); });
+  tabs.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step) { e.preventDefault(); setDashTab(DASH_TABS[(DASH_TABS.indexOf(state.live.tab) + step + DASH_TABS.length) % DASH_TABS.length], true); }
+  });
+}
 
 function renderLive(s) {
   const L = state.live;
   if (s.status === "stopped") { stopPolling(); return; }
   if (s.series_count != null && s.series_count < L.count) { L.points = []; L.count = 0; }  // restarted
   if (s.series?.length) {
-    L.points.push(...s.series);
+    // The answer holds points number (series_count - length) up to series_count. Keep only the ones not shown
+    // yet, so a repeated answer cannot draw a point twice; the server's own list is the record of the rest.
+    const first = s.series_count - s.series.length;
+    L.points.push(...(first < L.count ? s.series.slice(L.count - first) : s.series));
     if (L.points.length > 3600) L.points.splice(0, L.points.length - 3600);
     L.count = s.series_count;
   }
@@ -796,15 +852,17 @@ function renderLive(s) {
   prog.hidden = !s.learning;
   if (s.learning) {
     prog.firstElementChild.style.width = Math.round((s.progress || 0) * 100) + "%";
-    setText($("liveVerdict"), `Learning this market before forecasting: ${Math.round((s.progress || 0) * 100)}%`);
+    setCall("wait", "Learning", `Learning this market before forecasting: ${Math.round((s.progress || 0) * 100)}%`);
   } else if (f) {
     const call = (g) => (g === "flat" ? "stay flat" : `go ${g}`);
-    setText($("liveVerdict"), f.abstain
-      ? `Not sure: the top guess (${f.guess}) is not confident enough to act on. Answer set {${f.set.join(", ")}}.`
-      : `Confident: the price will ${call(f.guess)}. Answer set {${f.set.join(", ")}}.`);
+    const word = { down: "Down", flat: "Flat", up: "Up" }[f.guess];
+    setCall(f.abstain ? "unsure" : "sure", f.abstain ? "Not sure" : `Confident: ${word}`, f.abstain
+      ? `The top guess (${f.guess}) is not confident enough to act on. Answer set {${f.set.join(", ")}}.`
+      : `The price will ${call(f.guess)}. Answer set {${f.set.join(", ")}}.`);
   } else {
-    setText($("liveVerdict"), "Reading the first seconds of the order book.");
+    setCall("wait", "Warming up", "Reading the first seconds of the order book.");
   }
+  renderStrip(s);
 
   const tiles = [
     ["Coverage since start", pct(s.coverage), "The promise is 90%"],
@@ -984,8 +1042,8 @@ function priceCandles(pts, bucket) {
   for (const p of pts) {
     if (p.mid == null) continue;
     const b = Math.floor(p.s / bucket), hi = p.h ?? p.mid, lo = p.l ?? p.mid;  // each point carries its own second's range
-    if (cur && cur.b === b) { cur.h = Math.max(cur.h, hi); cur.l = Math.min(cur.l, lo); cur.c = p.mid; cur.n++; }
-    else { cur = { b, t: (b * bucket) / 60, o: p.o ?? p.mid, h: hi, l: lo, c: p.mid, n: 1 }; out.push(cur); }
+    if (cur && cur.b === b) { cur.h = Math.max(cur.h, hi); cur.l = Math.min(cur.l, lo); cur.c = p.mid; cur.n++; cur.v += p.act || 0; }
+    else { cur = { b, t: (b * bucket) / 60, o: p.o ?? p.mid, h: hi, l: lo, c: p.mid, n: 1, v: p.act || 0 }; out.push(cur); }
   }
   // The forecast whose outcome just arrived belongs to the candle it was made in (kept: the latest one there).
   const byBucket = new Map(out.map((c) => [c.b, c]));
@@ -993,18 +1051,18 @@ function priceCandles(pts, bucket) {
     const c = p.fs != null && byBucket.get(Math.floor(p.fs / bucket));
     if (c) c.f = { call: p.fcall, hit: p.fhit, sure: p.fsure };
   }
-  return out.slice(-80);
+  return out.slice(-200);  // the dashboard can show up to 200 candles (wheel on the time row)
 }
 
 // Use the chosen candle length, unless it would give too few candles to read (just after the page opens):
-// then the next shorter length that does. Below 3 s a candle holds too few price changes and is often a flat
-// dash, so for the first seconds the caller draws the price as a line instead (bucket 1, kind "line").
+// then the next shorter length that does, down to one second (every point carries its own second's open, high
+// and low, so even the first seconds are real candles).
 function chooseBucket(pts, want) {
-  for (const b of [want, 15, 5, 3].filter((v) => v <= want && v >= 3)) {
+  for (const b of [want, 15, 5, 3, 2].filter((v) => v <= want)) {
     const c = priceCandles(pts, b);
-    if (c.length >= 8) return { bucket: b, candles: c, line: false };
+    if (c.length >= 8) return { bucket: b, candles: c };
   }
-  return { bucket: 1, candles: priceCandles(pts, 1), line: true };
+  return { bucket: 1, candles: priceCandles(pts, 1) };
 }
 
 // A line on a chart's card that says why the chart is empty; null takes it away again.
@@ -1016,7 +1074,15 @@ function chartNote(host, text) {
 }
 const LIVE_HOSTS = ["l-rate", "l-price", "l-value", "l-abst", "l-size", "l-mon", "l-spread", "l-imb"];
 
-const LIVE_CANDLES = 60;
+// The wheel and drag gestures on the candle chart's axes (see candles.js) land here. The chart is redrawn at most
+// once per frame, so a fast wheel does not queue up work.
+const ZOOM_DEFAULT = { y: 1, n: 60, volH: 56 };
+let zoomFrame = 0;
+function onLiveZoom(z) {
+  Object.assign(state.live.zoom, z.reset ? ZOOM_DEFAULT : z);
+  if (zoomFrame) return;
+  zoomFrame = requestAnimationFrame(() => { zoomFrame = 0; renderLiveCharts(); });
+}
 const LIVE_WINDOW_MIN = 10;  // the live charts show the last ten minutes and scroll once that is full
 
 // Why a chart has no data yet. A ready model still needs 10 s of order book for its averages, one second for its
@@ -1039,6 +1105,7 @@ function renderLiveCharts() {
     return;
   }
   LIVE_HOSTS.forEach((id) => chartNote($(id), null));
+  const showing = (id) => !$(id).closest(".dash-pane").hidden;
   // Fixed window: points are only ever added on the right, so the line grows in place instead of being redrawn.
   const t0 = all[0].s / 60, tEnd = all[all.length - 1].s / 60;
   const xDomain = tEnd - t0 <= LIVE_WINDOW_MIN ? [t0, t0 + LIVE_WINDOW_MIN] : [tEnd - LIVE_WINDOW_MIN, tEnd];
@@ -1053,9 +1120,9 @@ function renderLiveCharts() {
   ];
   const noRate = rate.every((l) => l.values.every((v) => v == null));
   chartNote($("l-rate"), noRate ? waitText(s) : null);
-  group.push(drawChart($("l-rate"), { x, series: rate, domain: [0, 1], ref: s.target_coverage, fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live coverage and accuracy over the last minute", height: 200, xDomain, still: true }, group));
+  if (showing("l-rate")) group.push(drawChart($("l-rate"), { x, series: rate, domain: [0, 1], ref: s.target_coverage, fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live coverage and accuracy over the last minute", height: 200, xDomain, still: true }, group));
   const mids = pts.map((p) => p.mid).filter((v) => v != null);
-  if (mids.length > 1) {
+  if (mids.length > 1 && showing("l-price")) {
     let lo = Math.min(...mids), hi = Math.max(...mids);
     const pad = (hi - lo) * 0.08 || Math.abs(hi) * 1e-4 || 1;
     lo -= pad; hi += pad;
@@ -1068,23 +1135,24 @@ function renderLiveCharts() {
     $("priceCalls").checked = state.priceCalls;
     if (state.priceKind === "candles" && window.SureCandles) {
       const pick = chooseBucket(all, state.priceBucket);
-      $("priceNote").textContent = pick.line ? "Candles start once there is about half a minute of price history. Until then the price is drawn as a line."
-        : pick.bucket === state.priceBucket ? "" : `Showing ${pick.bucket} s candles for now: ${state.priceBucket === 60 ? "1 minute" : state.priceBucket + " s"} candles need a little more history.`;
-      const shown = pick.candles.slice(-LIVE_CANDLES);  // a fixed number of columns: new candles join on the right
+      $("priceNote").textContent = pick.bucket === state.priceBucket ? "" : `Showing ${pick.bucket} s candles for now: ${state.priceBucket === 60 ? "1 minute" : state.priceBucket + " s"} candles need a little more history.`;
+      const Z = state.live.zoom, count = Math.round(Z.n);
+      const shown = pick.candles.slice(-count);  // a fixed number of columns: new candles join on the right
       candleChart = SureCandles.draw($("l-price"), {
-        minSlots: LIVE_CANDLES, candles: shown, kind: pick.line ? "line" : "candles", step: pick.bucket / 60, still: true,
+        minSlots: count, candles: shown, axis: "right", volume: true, volH: Z.volH, yScale: Z.y, glide: true, onZoom: onLiveZoom, kind: "candles", step: pick.bucket / 60, still: true,
         marks: state.priceCalls ? shown.map((c) => c.f || null) : [],
         extraTip: (i) => {
           const f = shown[i].f;
           return f ? `<div class="r"><span class="k">Forecast then</span><b>${CALL_NAMES[f.call]}${f.sure ? "" : ", not sure"}</b></div><div class="r"><span class="k">It was</span><b>${f.hit ? "right" : "wrong"}</b></div>` : "";
         }, fmt: tipFmt, xFmt: (t) => minuteLabel(t),
-        up: css("--s3"), down: css("--s2"), label: "Live price as candlesticks", height: 260, tip: showTip, hideTip: () => { $("tip").hidden = true; },
+        up: css("--s3"), down: css("--s2"), label: "Live price as candlesticks", height: matchMedia("(max-width: 760px)").matches ? 360 : Math.max(320, $("l-price").clientHeight), tip: showTip, hideTip: () => { $("tip").hidden = true; },
       });
     } else {
       group.push(drawChart($("l-price"), { x, series: [{ name: "Mid price", color: css("--s1"), values: pts.map((p) => p.mid) }], domain: [lo, hi], left: 72, fmt: { axis: axisFmt, tip: tipFmt }, label: "Live mid price", height: 180, xDomain, still: true }, group));
     }
   }
   const at = (id, o) => {
+    if (!showing(id)) return;
     group.push(drawChart($(id), { x, height: 170, xDomain, still: true, ...o }, group));
     const none = o.series.every((l) => l.values.every((v) => v == null));  // e.g. while the model is still learning
     chartNote($(id), none ? waitText(s) : null);
@@ -1165,8 +1233,9 @@ async function main() {
     $("dataOffline").hidden = false;
   }
   const route = async () => {
-    const [view, arg] = location.hash.slice(1).split("/");
+    const [view, arg, sub] = location.hash.slice(1).split("/");
     window.scrollTo(0, 0);
+    if (view === "live" && DASH_TABS.includes(sub) && sub !== state.live.tab) setDashTab(sub);  // #live/btcusdt/acc
     if (VIEWS.includes(view)) await showView(view, arg);
     else if (view === "about" || view === "install") {  // old links to the two page sections
       await showView("how");

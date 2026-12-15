@@ -42,3 +42,15 @@ def test_online_features_stay_exact_across_the_periodic_rebuild_of_running_sums(
     rows = np.array([online.update(bid_px[t], bid_sz[t], ask_px[t], ask_sz[t]) for t in range(n)])
     warm = np.isfinite(batch).all(axis=1)
     np.testing.assert_allclose(rows[warm], batch[warm], rtol=1e-7, atol=1e-7)
+
+
+def test_online_features_report_the_flow_at_the_best_five_levels():
+    online = OnlineFeatures(levels=5, h=10, tick=0.01)
+    px = np.array([100.0, 99.99, 99.98, 99.97, 99.96])
+    sz = np.ones(5)
+    online.update(px, sz, px + 0.05, sz)
+    assert online.flow == 0.0  # nothing to compare with yet
+    online.update(px, sz * 3, px + 0.05, sz)  # bids doubled in size at every level
+    assert online.flow > 0
+    online.update(px, sz * 3, px + 0.05, sz)  # unchanged book
+    assert online.flow == 0.0

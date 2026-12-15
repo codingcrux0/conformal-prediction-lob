@@ -13,13 +13,17 @@ Three minutes, one laptop, the app. Rehearse it out loud at least three times.
 
 ## What the Live page shows (for the question round)
 
-Scroll down the Live tab: the forecast card and tiles, then eight charts that grow to the
-right in real time and scroll after ten minutes (coverage and accuracy, the mid price as
-candlesticks with a triangle for each forecast, market-maker value, "not sure" share, answer-set size, how close the
-two alarms are to firing, spread, book imbalance). Under the hood: the order book as it is
-now, a confusion matrix (what happened vs the top guess), answer-set sizes, 24 session
-statistics (including alarms, retrains, stored models, calibration size and processing
-time) and a CSV download of the whole session. The numbers are live: do not quote any of
+The Live tab has three pages, switched by the tabs on the right of the market bar (or the left and
+right arrow keys). **Market**: the forecast for the next second on the left (Down, Flat, Up, and a
+plain "Confident" or "Not sure" call) with a four-number scorecard, and the price as candlesticks on
+the right, with a triangle for each forecast. Hover for the exact bar; scroll or drag on the price
+scale to zoom the price, scroll on the time row to show more or fewer candles, double-click an axis
+to reset. The strip under the candles is order-book activity, not traded volume (the feed has none).
+**Accuracy**: headline tiles, a confusion matrix (what happened vs the top guess), answer-set sizes,
+24 session statistics (including alarms, retrains, stored models, calibration size and processing
+time) and a CSV download of the whole session. **Graphs**: coverage and accuracy, market-maker
+value, "not sure" share, answer-set mix, how close the two alarms are to firing, spread, book
+imbalance, the order book as it is now and an event log. The numbers are live: do not quote any of
 them before the session has run for at least 5 minutes.
 
 ## The 3-minute script
@@ -34,7 +38,7 @@ right now. Every 100 ms we forecast whether the price goes down, stays flat or g
 the next second. The model never gives a single guess without an answer set: one answer
 means confident, several mean 'not sure', and we abstain. The promise is that the set
 contains the truth 90% of the time. You can see the coverage since we started: it is
-holding the promise." Point at the coverage tile and the coverage line near 90%.
+holding the promise." Point at the Coverage number in the scorecard (it holds near 90%), then open **Graphs** to show the coverage line.
 
 **1:15 Why it matters, on recorded data (45 s).** Show the **Real market** view. "Here we
 replayed a recorded Bitcoin session through four approaches. A fixed model's promise

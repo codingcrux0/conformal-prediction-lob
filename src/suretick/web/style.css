@@ -771,9 +771,14 @@ details.table-view[open] .scroll { margin-top: 12px; border-top: 1px solid var(-
 
 /* ---------------- Live View ---------------- */
 #livePanel { margin-top: 22px; }
-.live-top { display: grid; grid-template-columns: minmax(260px, 1fr) 2fr; gap: 16px; align-items: stretch; }
-@media (max-width: 760px) { .live-top { grid-template-columns: 1fr; } }
 .now { border-radius: 20px; padding: 18px 20px; }
+.fc-call { margin: 0 0 4px; font-size: 20px; font-weight: 750; letter-spacing: -0.02em; display: flex; align-items: center; gap: 9px; }
+.fc-call:empty { display: none; }
+.fc-call::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+.fc-call[data-kind="unsure"]::before { background: var(--s2); box-shadow: 0 0 0 4px color-mix(in srgb, var(--s2) 22%, transparent); }
+.fc-call[data-kind="sure"]::before { background: var(--s3); box-shadow: 0 0 0 4px color-mix(in srgb, var(--s3) 22%, transparent); }
+.fc-call[data-kind="unsure"] { color: var(--s2); }
+.fc-call[data-kind="sure"] { color: var(--s3); }
 .kicker { margin: 0; font-size: 12.5px; color: var(--muted); font-weight: 500; }
 .price { margin: 2px 0 16px; font-size: 32px; font-weight: 750; letter-spacing: -0.03em; }
 .chips { display: flex; gap: 8px; margin: 8px 0 12px; }
@@ -796,7 +801,7 @@ details.table-view[open] .scroll { margin-top: 12px; border-top: 1px solid var(-
   border-color: rgba(255, 255, 255, 0.28);
   box-shadow: 0 8px 18px -6px color-mix(in srgb, var(--accent) 60%, transparent);
 }
-.verdict { margin: 0; font-size: 14px; color: var(--ink); }
+.verdict { margin: 0; font-size: 13.5px; color: var(--muted); }
 .progress { height: 6px; border-radius: 99px; background: var(--line); margin-top: 12px; overflow: hidden; }
 .progress span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 99px; transition: width 0.4s; }
 
@@ -1223,3 +1228,66 @@ body.hero-ready .hero-stagger {
   -webkit-backdrop-filter: none;
   background-color: var(--glass-fill-strong);
 }
+
+/* ---------------- Live dashboard: one full-screen market page, an accuracy page and a graphs page ---------------- */
+main:has(#v-live:not([hidden]) #livePanel:not([hidden])) { max-width: 1480px; }
+#v-live:has(#livePanel:not([hidden])) .page-head { display: none; }
+#v-live:has(#livePanel:not([hidden])) #liveForm { margin-top: 12px; }
+.dash-tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass-fill-strong); }
+.dash-tabs button {
+  font: inherit; font-size: 14px; font-weight: 650; padding: 8px 20px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--muted); cursor: pointer; transition: background-color 0.2s ease, color 0.2s ease;
+}
+.dash-tabs button:hover { color: var(--ink); }
+.dash-tabs button[aria-selected="true"] { background: var(--accent); color: #fff; }
+.dash-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dash-pane { animation: paneIn 0.3s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes paneIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.dash-pane[hidden] { display: none; }
+.dash-pane > .tiles { margin-top: 0; }
+.dash-pane > figure.chart:first-child { margin-top: 0; }
+
+/* The tabs live on the right of the white bar that holds the market picker, and only once a market is running. */
+#liveForm .dash-tabs { display: none; margin-left: auto; }
+#v-live:has(#livePanel:not([hidden])) #liveForm .dash-tabs { display: inline-flex; }
+#liveMsg:empty { display: none; }
+
+/* The market page: the forecast fills the left column, the chart fills the right (about 1 : 3). */
+.market-grid { display: grid; grid-template-columns: clamp(290px, 25%, 380px) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.market-main { min-width: 0; display: flex; flex-direction: column; }
+.stage-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; min-height: 42px; margin-bottom: 10px; }
+.stage-ctl { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; margin-left: auto; }
+.stage-ctl .seg { margin: 0; }
+.stage-ctl .inline-check { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); font-size: 13px; }
+.stage-note { margin: 0; font-size: 12px; max-width: 46%; }
+.stage-note:empty { display: none; }
+figure.stage { margin: 0; padding: 0; flex: 1; min-height: 420px; height: clamp(420px, calc(100vh - 300px), 860px); overflow: hidden; }
+figure.stage .candles { position: absolute; inset: 0; width: 100%; height: 100%; }
+figure.stage .chart-wait { position: absolute; inset: 0; }
+.market-grid > .now { display: flex; flex-direction: column; padding: 22px 22px 18px; border-radius: 20px; background-color: var(--glass-fill-strong); border: 1px solid var(--glass-border); box-shadow: var(--glass-rim), var(--glass-shadow); }
+.market-grid > .now .price { font-size: clamp(30px, 3.2vw, 40px); margin: 4px 0 18px; }
+.market-grid > .now .chips { margin: 8px 0 18px; }
+.market-grid > .now .chip { padding: 14px 6px; }
+.market-grid > .now .fc-call { font-size: 22px; }
+.market-grid > .now .verdict { font-size: 14px; }
+.strip { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line); }
+.market-grid > .now .progress + .strip { margin-top: auto; }
+.strip-item { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 3.5%, transparent); min-width: 0; }
+.strip-item .k { font-size: 12px; color: var(--muted); }
+.strip-item b { font-size: 20px; font-weight: 750; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.strip-item small { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+details.stage-help { margin: 14px 0 0; padding: 12px 18px; border-radius: 16px; font-size: 13.5px; color: var(--muted); }
+details.stage-help summary { cursor: pointer; color: var(--ink); font-weight: 600; }
+details.stage-help p { margin: 10px 0 0; max-width: 60em; }
+@media (max-width: 900px) {
+  .market-grid { grid-template-columns: 1fr; }
+  #liveForm .dash-tabs { margin-left: 0; }
+}
+@media (max-width: 760px) {
+  figure.stage { height: auto; min-height: 0; overflow: visible; }
+  figure.stage .candles { position: static; height: auto; }
+  .stage-note { max-width: none; }
+}
+@media (prefers-reduced-motion: reduce) { .dash-pane { animation: none; } }
+.candles .badge { font-size: 10.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.candles .strip-label { fill: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: 0.02em; }

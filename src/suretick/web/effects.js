@@ -477,7 +477,7 @@
     if (prefersReduced() || typeof IntersectionObserver !== "function") return;
     const SELECTORS = [
       ".page-head", ".sec-title", ".xcard", ".fcard", ".home-install", ".controls", ".story", ".scoreboard-wrap", ".chart-toolbar",
-      "figure.chart", ".table-view", ".live-top > .now", ".panels > .panel", "#liveStats", ".about-card", ".limits-box", ".install-box",
+      "figure.chart", ".table-view", ".panels > .panel", "#liveStats", ".about-card", ".limits-box", ".install-box",
     ];
     const settle = (el) => {
       const done = () => el.classList.remove("reveal", "is-in", "reveal-fast");

@@ -38,6 +38,7 @@ class OnlineFeatures:
         self.d1 = self.d2 = 0.0  # sum and sum of squares of the last rv_window mid changes
         self.prev: tuple | None = None
         self.k = 0
+        self.flow = 0.0
         self.nan_row = np.full(levels + 6, np.nan)
 
     def update(self, bid_px, bid_sz, ask_px, ask_sz) -> np.ndarray:
@@ -62,6 +63,7 @@ class OnlineFeatures:
         self.d2 += d * d - old_d * old_d
         self.ofi[i_o], self.queue[i_q], self.dmid[i_d], self.mids[i_m] = e, q, d, mid
         self.prev, self.k = (bp, bs, ap, as_), k + 1
+        self.flow = float(np.abs(e[:5]).sum())  # size added or taken at the best five levels this step
         if self.k % REFRESH == 0:
             self.ofi_sum, self.queue_sum = self.ofi.sum(axis=0), self.queue.sum(axis=0)
             self.d1, self.d2 = float(self.dmid.sum()), float(self.dmid @ self.dmid)

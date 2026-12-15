@@ -84,3 +84,21 @@ def test_live_page_updates_in_place_instead_of_replacing_its_charts_and_cards():
     assert 'liveTiles").replaceChildren' not in live and "box.replaceChildren" not in live
     assert "#v-live figure.chart" in (WEB_DIR / "style.css").read_text()  # no blur on cards that change
     assert "sizes._donut" in app  # the answer-size donut is built once
+
+
+def test_live_dashboard_has_three_pages_and_a_candle_chart_that_zooms_and_glides():
+    html = (WEB_DIR / "index.html").read_text()
+    for pane in ("dp-market", "dp-acc", "dp-graphs"):
+        assert f'id="{pane}"' in html
+    app = (WEB_DIR / "app.js").read_text()
+    candles = (WEB_DIR / "candles.js").read_text()
+    assert "onZoom: onLiveZoom" in app and "glide: true" in app
+    assert "wire(host)" in candles and "scroll.animate" in candles
+    assert "first < L.count" in app  # a repeated answer cannot draw a point twice
+
+
+def test_forecast_headline_style_does_not_collide_with_the_chart_triangles():
+    """A forecast is drawn as <path class="call">; a CSS rule for a headline named `.call` once hid them."""
+    css = (WEB_DIR / "style.css").read_text()
+    assert 'class: "call"' in (WEB_DIR / "candles.js").read_text()
+    assert not re.search(r"^\.call[\s:\[{]", css, re.M) and not re.search(r"[\s>]\.call[\s:\[{]", css)

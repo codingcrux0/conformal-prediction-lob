@@ -1,18 +1,22 @@
 "use strict";
 
-/* Candlestick chart for the live price. A plain-JavaScript port of the idea in the "Candle Chart"
- * component from 21st.dev (candles with wicks, a last-price guide and a crosshair that reads the exact
- * bar). That component draws seeded demo data and has no data input of its own, so none of its data
- * code is used: every candle here is built by the page from the real price samples. Volume, a resize
- * handle and wheel zoom were left out because the feed gives no traded volume and the page already
- * fits the chart to its width.
+/* Candlestick chart for the live price. A plain-JavaScript port of the look of the "Candle Chart"
+ * component from 21st.dev: candles with wicks, a last-price badge on the price axis, a crosshair that
+ * reads the exact bar, a strip under the candles, and wheel / drag zoom on the axes. That component
+ * draws seeded demo data, so none of its data code is used: every candle here is built by the page from
+ * the real price samples.
  *
  *   SureCandles.draw(host, { candles, kind, fmt, xFmt, label, height, up, down, tip, hideTip })
- *   candles: [{ t, o, h, l, c, n }] oldest first; t in minutes; n = samples in the candle.
+ *   candles: [{ t, o, h, l, c, n, v }] oldest first; t in minutes; n = samples in the candle;
+ *            v (optional) = the strip value, here the order-book activity (size added or taken at the
+ *            best five levels), which is NOT traded volume: the exchange feed used has none.
  *   kind: "candles" or "line" (the close of each candle).
  * Optional, for the forecast chart: step (minutes per candle), marks [{ call, hit, sure }] aligned to
  * candles (a triangle for each forecast: up under the candle, down over it, filled when it was right),
  * bands [{ from, to, kind }] and shifts [{ t, name }] in minutes, extraTip(i) for one more tooltip row.
+ * Optional, for the live dashboard: axis "right" (price scale on the right), volume true (the strip),
+ * volH (its height), yScale (price zoom, 1 = fit), glide (slide left when a new candle opens), and
+ * onZoom({ y, n, volH } | { reset }) which is called by the wheel and drag gestures on the axes.
  */
 (function () {
   const NS = "http://www.w3.org/2000/svg";
@@ -32,66 +36,102 @@
     return out;
   }
 
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
   function draw(host, spec) {
     const { candles, kind = "candles", fmt, xFmt, label, up, down } = spec;
-    if (!candles || candles.length < 2) { host.querySelector(":scope > svg")?.remove(); return null; }
+    if (!candles || candles.length < 2) { host.querySelector(":scope > svg")?.remove(); host._cs = null; return null; }
     // A live chart keeps its <svg> and only has its contents swapped: nothing leaves the page, so it never flashes.
     const reuse = spec.still && host._candleSvg && host._candleSvg.parentNode === host ? host._candleSvg : null;
     if (!reuse) host.querySelector(":scope > svg")?.remove();  // also the line chart this one replaces
     const W = Math.max(host.clientWidth, 320), H = spec.height || 260;
-    const m = { l: 72, r: 14, t: 14, b: 26 };
+    const right = spec.axis === "right";
+    const hasVol = !!spec.volume && candles.some((k) => k.v > 0);
+    const volH = hasVol ? clamp(spec.volH || 56, 24, 140) : 0, gap = hasVol ? 12 : 0;
+    const m = right ? { l: 14, r: 74, t: 14, b: 26 } : { l: 72, r: 14, t: 14, b: 26 };
+    const plotB = H - m.b - volH - gap, volTop = plotB + gap;  // bottom of the price pane, top of the strip
     const lo0 = Math.min(...candles.map((k) => k.l)), hi0 = Math.max(...candles.map((k) => k.h));
     const pad = (hi0 - lo0) * 0.08 || Math.abs(hi0) * 1e-4 || 1;
-    const lo = lo0 - pad, hi = hi0 + pad;
+    const mid0 = (lo0 + hi0) / 2, half = ((hi0 - lo0) / 2 + pad) * (spec.yScale || 1);  // yScale zooms around the middle
+    const lo = mid0 - half, hi = mid0 + half;
     // Always lay out at least minSlots columns, so a few candles stay thin instead of stretching into boxes.
     const slots = Math.max(candles.length, spec.minSlots || 40);
     const slot = (W - m.l - m.r) / slots, body = Math.min(Math.max(1, slot * 0.62), 14);
     const sx = (i) => m.l + slot * (i + 0.5);
-    const sy = (v) => H - m.b - ((v - lo) / (hi - lo)) * (H - m.t - m.b);
+    const sy = (v) => plotB - ((v - lo) / (hi - lo)) * (plotB - m.t);
     const ink = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim() || "#667085";
+    const step = spec.step || (candles[1].t - candles[0].t) || 1, t0 = candles[0].t;
+
+    // When a new candle has opened, the whole picture slides one slot to the left instead of jumping.
+    const prev = host._cs;
+    const shift = spec.glide && prev && prev.step === step && Math.abs(prev.slot - slot) < 1e-6 ? Math.round((t0 - prev.t0) / step) : 0;
 
     const root = reuse || el("svg", { class: "candles", role: "img" }, host);
     if (reuse) root.replaceChildren();
     root.setAttribute("viewBox", `0 0 ${W} ${H}`); root.setAttribute("aria-label", label);
     if (spec.still) host._candleSvg = root;
     if (spec.still || document.documentElement.dataset.redraw) { root.style.animation = "none"; root.dataset.still = "1"; }  // a live chart or a rebuild: no fade-in
+    const cid = "cc-clip-" + (host.id || "chart");
+    const defs = el("defs", {}, root);
+    el("rect", { x: m.l, y: m.t - 4, width: W - m.l - m.r, height: H - m.b - m.t + 4 + 22 }, el("clipPath", { id: cid }, defs));
+
     const axis = el("g", { class: "axis" }, root);
     for (const v of niceTicks(lo, hi, 4)) {
-      el("line", { x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v), class: "gridline" }, axis);
-      el("text", { x: m.l - 8, y: sy(v) + 4, "text-anchor": "end" }, axis).textContent = fmt(v);
+      const y = sy(v);
+      if (y < m.t - 2 || y > plotB + 2) continue;
+      const crowded = right && Math.abs(y - sy(candles[candles.length - 1].c)) < 11;  // the last-price badge sits here
+      el("line", { x1: m.l, x2: W - m.r, y1: y, y2: y, class: "gridline" }, axis);
+      if (!crowded) el("text", right ? { x: W - m.r + 8, y: y + 4 } : { x: m.l - 8, y: y + 4, "text-anchor": "end" }, axis).textContent = fmt(v);
     }
+    if (hasVol) {
+      el("line", { x1: m.l, x2: W - m.r, y1: volTop - gap / 2, y2: volTop - gap / 2, class: "gridline" }, axis);
+      el("text", { x: m.l + 4, y: volTop + 10, class: "strip-label" }, axis).textContent = spec.volLabel || "Book activity";
+    }
+
+    const scroll = el("g", { class: "scroll" }, el("g", { "clip-path": `url(#${cid})` }, root));
     const every = Math.max(1, Math.ceil(slots / Math.max(2, Math.floor((W - m.l - m.r) / 84))));  // labels about 84 px apart
+    const labels = el("g", { class: "axis" }, scroll);
     for (let i = 0; i < candles.length; i += every) {
-      el("text", { x: sx(i), y: H - 8, "text-anchor": "middle" }, axis).textContent = xFmt(candles[i].t);
+      if (sx(i) - m.l < 22 || W - m.r - sx(i) < 22) continue;  // would be cut off by an edge
+      el("text", { x: sx(i), y: H - 8, "text-anchor": "middle" }, labels).textContent = xFmt(candles[i].t);
     }
 
     // A time in minutes to an x position, when the caller says how long one candle is.
-    const step = spec.step || (candles[1].t - candles[0].t) || 1, t0 = candles[0].t;
     const sxT = (t) => m.l + slot * ((t - t0) / step);
     for (const b of spec.bands || []) {
       const bx = Math.max(sxT(b.from), m.l), bw = Math.max(Math.min(sxT(b.to), W - m.r) - bx, 1);
-      el("rect", { x: bx, y: m.t - 4, width: bw, height: H - m.b - m.t + 4, class: `band band-${b.kind}` }, root);
-      if (bw > 64) el("text", { x: bx + 5, y: H - m.b - 6, class: "bandlabel" }, root).textContent = b.kind === "stand" ? "Standing down" : "Remapped";
+      el("rect", { x: bx, y: m.t - 4, width: bw, height: plotB - m.t + 4, class: `band band-${b.kind}` }, scroll);
+      if (bw > 64) el("text", { x: bx + 5, y: plotB - 6, class: "bandlabel" }, scroll).textContent = b.kind === "stand" ? "Standing down" : "Remapped";
     }
     for (const sh of spec.shifts || []) {
       if (sh.t < t0 || sh.t > t0 + step * candles.length) continue;
-      el("line", { x1: sxT(sh.t), x2: sxT(sh.t), y1: m.t - 4, y2: H - m.b, class: "shiftline" }, root);
-      el("text", { x: sxT(sh.t) + 4, y: m.t + 6, class: "shiftlabel" }, root).textContent = sh.name;
+      el("line", { x1: sxT(sh.t), x2: sxT(sh.t), y1: m.t - 4, y2: plotB, class: "shiftline" }, scroll);
+      el("text", { x: sxT(sh.t) + 4, y: m.t + 6, class: "shiftlabel" }, scroll).textContent = sh.name;
     }
 
     const last = candles[candles.length - 1];
     const trend = last.c >= candles[0].o ? up : down;
+    const vbars = [];
+    if (hasVol) {
+      const vmax = Math.max(...candles.map((k) => k.v || 0)) || 1;
+      candles.forEach((k, i) => {
+        const h = Math.max(((k.v || 0) / vmax) * volH, k.v > 0 ? 1.5 : 0);
+        vbars.push(el("rect", { x: sx(i) - body / 2, y: H - m.b - h, width: body, height: h, fill: k.c >= k.o ? up : down, "fill-opacity": 0.6, rx: 1 }, scroll));
+      });
+    }
+    const cgs = [];
     if (kind === "line") {
       const pts = candles.map((k, i) => `${sx(i).toFixed(1)},${sy(k.c).toFixed(1)}`);
-      el("path", { d: `M${pts.join("L")}L${sx(candles.length - 1)},${H - m.b}L${sx(0)},${H - m.b}Z`, fill: trend, opacity: 0.08 }, root);
-      el("path", { d: `M${pts.join("L")}`, fill: "none", stroke: trend, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, root);
+      el("path", { d: `M${pts.join("L")}L${sx(candles.length - 1)},${plotB}L${sx(0)},${plotB}Z`, fill: trend, opacity: 0.08 }, scroll);
+      el("path", { d: `M${pts.join("L")}`, fill: "none", stroke: trend, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, scroll);
     } else {
       candles.forEach((k, i) => {
         const color = k.c >= k.o ? up : down;
-        const g = el("g", { class: "candle" }, root);
+        const g = el("g", { class: "candle" }, scroll);
         el("line", { x1: sx(i), x2: sx(i), y1: sy(k.h), y2: sy(k.l), stroke: color, "stroke-width": 1.4 }, g);
         const top = sy(Math.max(k.o, k.c)), bottom = sy(Math.min(k.o, k.c));
         el("rect", { x: sx(i) - body / 2, y: top, width: body, height: Math.max(1.5, bottom - top), fill: color, rx: 1 }, g);
+        cgs.push(g);
       });
     }
     const marks = spec.marks || [];
@@ -105,26 +145,46 @@
         el("path", {
           d: `M${cx},${cy + d}L${cx - r},${cy - d}L${cx + r},${cy - d}Z`, class: "call",
           fill: f.hit ? color : "var(--bg, #fff)", stroke: color, "stroke-width": 1.3, opacity: f.sure ? 1 : 0.4,
-        }, root);
+        }, scroll);
       });
     }
+    // The last price: a dotted guide, and on a right-hand scale a badge with the number on the axis.
     el("line", { x1: m.l, x2: W - m.r, y1: sy(last.c), y2: sy(last.c), stroke: trend, "stroke-opacity": 0.55, "stroke-dasharray": "2 4" }, root);
+    const badge = (v, color, filled, parent) => {
+      const g = el("g", {}, parent), y = clamp(sy(v), m.t + 8, plotB - 8) - 8;
+      el("rect", { x: W - m.r + 2, y, width: m.r - 4, height: 16, rx: 4, fill: filled ? color : "var(--glass-fill-strong, #fff)", stroke: color, "stroke-opacity": filled ? 0 : 0.8 }, g);
+      el("text", { x: W - m.r + 7, y: y + 11.5, class: "badge", fill: filled ? "#fff" : color }, g).textContent = fmt(v);
+      return g;
+    };
+    if (right) badge(last.c, trend, true, root);
 
-    const cross = el("line", { y1: m.t, y2: H - m.b, stroke: ink, "stroke-opacity": 0.5, visibility: "hidden" }, root);
+    const cross = el("g", { visibility: "hidden", "pointer-events": "none" }, root);
+    const vline = el("line", { y1: m.t, y2: H - m.b, stroke: ink, "stroke-opacity": 0.5 }, cross);
+    const hline = el("line", { x1: m.l, x2: W - m.r, stroke: ink, "stroke-opacity": 0.4, "stroke-dasharray": "3 3" }, cross);
+    const dot = el("circle", { r: 3.5, stroke: "var(--glass-fill-strong, #fff)", "stroke-width": 1.5 }, cross);
+    const tag = el("g", {}, cross);
     const catcher = el("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" }, root);
-    const dims = [...root.querySelectorAll(".candle")];
-    const leave = () => { cross.setAttribute("visibility", "hidden"); dims.forEach((g) => g.removeAttribute("opacity")); spec.hideTip(); };
+    const leave = () => { cross.setAttribute("visibility", "hidden"); cgs.forEach((g) => g.removeAttribute("opacity")); vbars.forEach((b) => b.setAttribute("fill-opacity", 0.6)); spec.hideTip(); };
     const hover = (cx, cy) => {
       const box = root.getBoundingClientRect();
       const px = ((cx - box.left) / box.width) * W;
-      const i = Math.max(0, Math.min(candles.length - 1, Math.floor((px - m.l) / slot)));
-      const k = candles[i], chg = ((k.c - k.o) / k.o) * 100;
-      cross.setAttribute("x1", sx(i)); cross.setAttribute("x2", sx(i)); cross.setAttribute("visibility", "visible");
-      dims.forEach((g, j) => g.setAttribute("opacity", j === i ? 1 : 0.45));
+      const i = clamp(Math.floor((px - m.l) / slot), 0, candles.length - 1);
+      const k = candles[i], chg = ((k.c - k.o) / k.o) * 100, color = k.c >= k.o ? up : down;
+      vline.setAttribute("x1", sx(i)); vline.setAttribute("x2", sx(i));
+      hline.setAttribute("y1", sy(k.c)); hline.setAttribute("y2", sy(k.c));
+      dot.setAttribute("cx", sx(i)); dot.setAttribute("cy", sy(k.c)); dot.setAttribute("fill", color);
+      dot.setAttribute("visibility", kind === "line" || sy(k.c) > plotB || sy(k.c) < m.t ? "hidden" : "visible");
+      hline.setAttribute("visibility", sy(k.c) > plotB || sy(k.c) < m.t ? "hidden" : "visible");
+      tag.replaceChildren();
+      if (right && sy(k.c) <= plotB && sy(k.c) >= m.t) badge(k.c, color, false, tag);
+      cross.setAttribute("visibility", "visible");
+      cgs.forEach((g, j) => g.setAttribute("opacity", j === i ? 1 : 0.45));
+      vbars.forEach((b, j) => b.setAttribute("fill-opacity", j === i ? 0.8 : 0.28));
       const row = (name, v) => `<div class="r"><span class="k">${name}</span><b>${fmt(v)}</b></div>`;
       spec.tip(
         `<div class="h">${xFmt(k.t)} in</div>${row("Open", k.o)}${row("High", k.h)}${row("Low", k.l)}${row("Close", k.c)}` +
           `<div class="r"><span class="k">${k.c >= k.o ? "Closed higher" : "Closed lower"}</span><b>${chg >= 0 ? "+" : "−"}${Math.abs(chg).toFixed(3)}%</b></div>` +
+          (hasVol ? `<div class="r"><span class="k">${spec.volLabel || "Book activity"}</span><b>${(k.v || 0).toLocaleString(undefined, { maximumFractionDigits: k.v >= 100 ? 0 : 2 })}</b></div>` : "") +
           (spec.extraTip ? spec.extraTip(i) : ""),
         cx, cy,
       );
@@ -138,7 +198,64 @@
       if (p[0] < r.left || p[0] > r.right || p[1] < r.top || p[1] > r.bottom) { host._hv = null; leave(); return; }
       hover(p[0], p[1]);
     };
+
+    host._cs = { spec, root, W, H, m, plotB, volTop, volH, hasVol, right, slot, step, t0 };
+    if (spec.onZoom) wire(host);
+    if (shift >= 1 && shift <= 3 && !document.documentElement.dataset.redraw && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      scroll.animate([{ transform: `translateX(${shift * slot}px)` }, { transform: "translateX(0)" }], { duration: 320, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    }
     return { hide: leave, replay };
+  }
+
+  // Gestures on the axes, wired once per host (the picture inside is rebuilt every second, so a handler on a
+  // piece of it would be lost half way through a drag): the wheel or a vertical drag on the price scale zooms
+  // the price, the wheel on the time row changes how many candles show, a drag on the divider resizes the strip,
+  // and a double click puts everything back.
+  function wire(host) {
+    if (host._wired) return;
+    host._wired = true;
+    const where = (e) => {
+      const g = host._cs;
+      if (!g) return null;
+      const box = g.root.getBoundingClientRect(), x = ((e.clientX - box.left) / box.width) * g.W, y = ((e.clientY - box.top) / box.height) * g.H;
+      const inX = x >= g.m.l && x <= g.W - g.m.r;
+      const zone = (g.right ? x > g.W - g.m.r : x < g.m.l) && y >= 0 && y <= g.H - g.m.b ? "price"
+        : y > g.H - g.m.b && y <= g.H && inX ? "time"
+        : g.hasVol && inX && Math.abs(y - (g.volTop - 6)) < 7 ? "divider" : "plot";
+      return { g, x, y, zone, box };
+    };
+    host.addEventListener("wheel", (e) => {
+      const w = where(e);
+      if (!w || !w.g.spec.onZoom) return;
+      if (w.zone === "price") { e.preventDefault(); w.g.spec.onZoom({ y: clamp((w.g.spec.yScale || 1) * Math.exp(e.deltaY * 0.0016), 0.25, 4) }); }
+      else if (w.zone === "time") {
+        e.preventDefault();
+        const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        w.g.spec.onZoom({ n: clamp(w.g.spec.minSlots + d * 0.12, 12, 200) });
+      }
+    }, { passive: false });
+    host.addEventListener("pointerdown", (e) => {
+      const w = where(e);
+      if (!w || !w.g.spec.onZoom || (w.zone !== "price" && w.zone !== "divider")) return;
+      host._drag = { zone: w.zone, y0: e.clientY, s0: w.g.spec.yScale || 1, v0: w.g.volH };
+      host.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+    });
+    host.addEventListener("pointermove", (e) => {
+      const d = host._drag;
+      if (d) {
+        const g = host._cs, h = g.root.getBoundingClientRect().height;
+        if (d.zone === "price") g.spec.onZoom({ y: clamp(d.s0 * Math.exp(((e.clientY - d.y0) / h) * 2.2), 0.25, 4) });  // down = zoom out, like the wheel
+        else g.spec.onZoom({ volH: clamp(d.v0 - ((e.clientY - d.y0) / h) * g.H, 24, 140) });
+        return;
+      }
+      const w = where(e);
+      host.style.cursor = !w ? "" : w.zone === "price" || w.zone === "divider" ? "ns-resize" : w.zone === "time" ? "ew-resize" : "";
+    });
+    const end = () => { host._drag = null; };
+    host.addEventListener("pointerup", end);
+    host.addEventListener("pointercancel", end);
+    host.addEventListener("dblclick", (e) => { const w = where(e); if (w && w.zone !== "plot" && w.g.spec.onZoom) w.g.spec.onZoom({ reset: true }); });
   }
 
   window.SureCandles = { draw };

@@ -175,3 +175,11 @@ def test_runner_tries_other_feed_addresses_when_one_is_blocked():
     assert len(r.urls) >= 3 and len(set(r.urls)) == len(r.urls)
     custom = LiveRunner("btcusdt", url="wss://example.test/{symbol}")
     assert len(custom.urls) == 1  # a custom address is used alone
+
+
+def test_live_points_carry_book_activity_and_run_without_gaps(replay):
+    eng, _, _ = replay
+    pts = list(eng.series)
+    assert all(p["act"] >= 0 for p in pts) and any(p["act"] > 0 for p in pts)
+    # one point per second, none missing
+    assert all(abs(b["s"] - a["s"] - 1) < 1e-6 for a, b in zip(pts, pts[1:]))

@@ -261,3 +261,20 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   and 2.0 switches; all other columns and the calm false-alarm numbers are unchanged. The README and the
   hero (89%, 0.057 ms) now match. Real windows: five shock windows and one calm window have clean data
   (the recorder had gaps; the three scheduled releases were skipped by the rule).
+- **Live dashboard (branch `live-dashboard`, not released).** The Live page is three tabs: Market (the forecast
+  card fills the left column, about a quarter of the width, and the candle chart the rest; the tabs sit on the
+  right of the market-picker bar), Accuracy (tiles, confusion table, answer sizes,
+  session statistics) and Graphs (every chart, the order book, the log); `#live/btcusdt/acc` links to a tab.
+  The candle chart (`candles.js`) is modelled on the 21st.dev "Candle Chart": price scale on the right with a
+  last-price badge, a crosshair that reads the bar and shows its price on the scale, a strip under the candles,
+  wheel or drag zoom on the price scale, wheel on the time row for more or fewer candles, a draggable divider
+  for the strip, double-click to reset, and a slide when a new candle opens (candles fill from the left). The strip is **order-book
+  activity** (`act` per point: size added or taken at the best five levels, from `OnlineFeatures.flow`), not
+  traded volume: the depth feed has none, and the page says so. The poller skips a request while one is in
+  flight and keeps only points it has not shown, so a slow answer cannot draw a point twice.
+- **0.5.7 (15 Dec): the live dashboard released.** Everything in the three entries above, plus: the chart draws
+  1-second candles from the start and steps up to the chosen length as history builds (no line fallback). A
+  headline style named `.call` once hid the forecast triangles (the chart's own class): the headline is
+  `.fc-call` now and a test guards the name. Checked in a real browser against live Binance: all six markets
+  forecast within 12 to 14 s with no gaps in the points; tabs, arrow keys, zoom, hover, bucket and chart-type
+  switches, Stop and Start, CSV export and the other pages ran with no console errors.
