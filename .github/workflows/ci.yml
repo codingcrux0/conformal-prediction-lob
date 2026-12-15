@@ -5,11 +5,14 @@ on:
   pull_request:
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.12", "3.14"]  # the oldest we claim, the one we develop on, the newest
+        include:  # the oldest Python we claim, the one we develop on, the newest
+          - {os: ubuntu-22.04, python: "3.9"}  # ubuntu-latest has no Python 3.9 build any more
+          - {os: ubuntu-latest, python: "3.12"}
+          - {os: ubuntu-latest, python: "3.14"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,8 +31,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python: ["3.9", "3.12"]
+        include:
+          - {os: ubuntu-22.04, python: "3.9"}  # ubuntu-latest has no Python 3.9 build any more
+          - {os: ubuntu-latest, python: "3.12"}
+          - {os: macos-latest, python: "3.9"}
+          - {os: macos-latest, python: "3.12"}
+          - {os: windows-latest, python: "3.9"}
+          - {os: windows-latest, python: "3.12"}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
