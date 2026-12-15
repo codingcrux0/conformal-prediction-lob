@@ -476,7 +476,7 @@ class LiveEngine:
             "fs": round(tp * STEP_SECONDS, 1),
             "fcall": guess - 1,
             "fhit": int(correct),
-            "fsure": int(s.sum() == 1),
+            "fsure": int(not abst),  # the same rule as the "Not sure" on the forecast card
         }
         self.value += 0.0 if abst else (mv - hs) if guess == 2 else (-mv - hs) if guess == 0 else 0.0
         self.n += 1

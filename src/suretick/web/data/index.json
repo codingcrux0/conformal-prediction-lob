@@ -8,13 +8,13 @@
  {
   "scenario": "recurring",
   "title": "A harmful regime that comes, goes and returns",
-  "story": "The rule flips at about 7 minutes, the market recovers at about 20 minutes, and the harmful regime comes back at about 28 minutes. A model with regime memory switches back within seconds each time.",
+  "story": "The rule flips at about 7 minutes, the market recovers at about 20 minutes, and the harmful regime comes back at about 28 minutes. A model with regime memory switches back to the right model about a minute after each change.",
   "seed": 0
  },
  {
   "scenario": "covariate_only",
   "title": "Only a harmless shift",
-  "story": "The book changes shape but the price rule does not. The right reaction is to avoid overreacting: keep the model and keep the 90% promise.",
+  "story": "The book changes shape but the price rule does not. The right reaction is to avoid overreacting: keep the model and keep the 90% promise. The error alarm can still trip and try a retrain (the △ marks); the new model is adopted only if it beats the old one.",
   "seed": 0
  },
  {

@@ -12,7 +12,7 @@ Modern Pitch Deck" template (its chrome ribbons, black circle icons and road). E
 | 1 | SureTick (title, team, event) | ribbon fades in, name floats up |
 | 2 | The problem: who feels it, then four steps | **one click** reveals the steps; ask the room the question here |
 | 3 | What it costs: $3.3B, $440M, 2010, and our own 79% vs 90% | panels zoom in |
-| 4 | How it works: forecast, two alarms, react only when it hurts | **three clicks** |
+| 4 | How it works: forecast, two alarms, react to harm | **three clicks** |
 | 5 | **Live demo**: screenshot with call-outs, four buttons that open the running app | |
 | 6 | Before and after (79% to 90%, 62% to 89%) and the honest cost | bars wipe in |
 | 7 | Honest numbers, and what we do not claim | |

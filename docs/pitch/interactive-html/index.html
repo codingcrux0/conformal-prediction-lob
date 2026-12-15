@@ -154,13 +154,13 @@ This is the real home screen. It is one command to run on any laptop.</aside>
       <div class="card out" style="--c:var(--amber)" data-step="2"><small>Harmful</small><h3>Errors are rising</h3><p>Retrain on fresh data, or switch to a stored model if this regime has been seen before.</p></div>
       <div class="card out" style="--c:var(--red)" data-step="3"><small>Not recoverable</small><h3>The model keeps failing</h3><p>The trust layer stands down, then tries a small correction.</p></div>
     </div>
-    <div class="stat-line rise"><i class="dot" style="--c:var(--green)"></i>Noticed a harmful change in 14–18 s, in 100% of simulated runs</div>
+    <div class="stat-line rise"><i class="dot" style="--c:var(--green)"></i>Noticed a harmful change in 14–24 s, in 100% of simulated first shifts</div>
     <aside class="notes">[0:30] “Every 100 milliseconds we read the order book and forecast the next second. Two alarms watch: one watches the inputs, whether the book’s shape changed; the other watches our own mistakes.”
 Press → three times:
 1. “A change in the inputs alone is harmless. We reweight our calibration and keep the model. We do not retrain.”
-2. “Only a real rise in our own errors triggers retraining. And we keep past models, so when a regime returns we switch back in seconds instead of retraining for minutes.”
+2. “Only a real rise in our own errors triggers retraining. And we keep past models, so when a regime returns we switch back in about a minute instead of retraining for several minutes.”
 3. “If the model keeps failing, the trust layer stands down.”
-Number to quote: a harmful change is noticed in 14–18 seconds in simulation.</aside>
+Number to quote: a harmful change is noticed in 14–24 seconds in simulation.</aside>
   </section>
 
   <!-- ============ 6 · DEMO ============ -->
@@ -255,14 +255,14 @@ This slide wins the 15% evaluation-rigor score. Slow down on the right-hand box.
     <h2 class="metal rise">Four things that set it apart.</h2>
     <div class="usp">
       <div class="card u rise"><span class="num">01</span><div class="iconbox"><svg class="ic"><use href="#i-split"/></svg></div><h3>Harmless or harmful?</h3><p>We retrain only when our own errors rise, not on every alarm.</p><div class="proof-line">About 2 in 3 input alarms were harmless in our benchmark</div></div>
-      <div class="card u rise"><span class="num">02</span><div class="iconbox"><svg class="ic"><use href="#i-layers"/></svg></div><h3>Regime memory</h3><p>We keep past models. When a regime returns, we switch back in seconds.</p><div class="proof-line">Seconds, not minutes of retraining</div></div>
+      <div class="card u rise"><span class="num">02</span><div class="iconbox"><svg class="ic"><use href="#i-layers"/></svg></div><h3>Regime memory</h3><p>We keep past models. When a regime returns, we switch back in about a minute.</p><div class="proof-line">About a minute, not several of retraining</div></div>
       <div class="card u rise"><span class="num">03</span><div class="iconbox"><svg class="ic"><use href="#i-wrap"/></svg></div><h3>A trust layer for any model</h3><p>It wraps a firm’s own forecaster: act, hold or stand down. Nothing is replaced.</p><div class="proof-line">suretick trust forecasts.csv</div></div>
       <div class="card u rise"><span class="num">04</span><div class="iconbox"><svg class="ic"><use href="#i-term"/></svg></div><h3>One command, live</h3><p>Six live markets, recorded days, and your own order book. It warns you when the market changes.</p><div class="proof-line">pip install suretick</div></div>
     </div>
     <div class="strip rise"><small>What you see when the market changes: the live warning banner</small><div class="crop"><img src="assets/live-banner.webp" alt="The amber market-change warning banner in SureTick Live"></div></div>
     <aside class="notes">[0:25] “Four things are different.
 One: we tell harmless changes from harmful ones. In our benchmark about two in three input alarms were harmless, so we do not retrain on them.
-Two: regime memory. We keep past models, so when a regime returns we switch back in seconds.
+Two: regime memory. We keep past models, so when a regime returns we switch back in about a minute.
 Three: the trust layer wraps any forecasting model. A firm keeps its own model; we tell it when to act, hold or stand down.
 Four: it installs with one command, runs live on six markets, and warns you when the market changes. This is the warning banner.”</aside>
   </section>
@@ -385,7 +385,7 @@ If asked “who did what”: Aditya: forecaster, app, story. Sarvesh: data colle
         <li>The 90% promise is a long-run average, not guaranteed in every short window.</li>
         <li>The trust layer is not yet wired into Live mode.</li></ul></div>
     </div>
-    <aside class="notes">“What are the weaknesses?” Regime memory only helps when regimes return; after a one-time shift, retraining on Page-Hinkley alarms matches our accuracy and we win on calibration. Detection takes about 14 to 30 seconds, the price of cutting false alarms to about one an hour. Real-data results cover a handful of windows so far.</aside>
+    <aside class="notes">“What are the weaknesses?” Regime memory only helps when regimes return; after a one-time shift, retraining on Page-Hinkley alarms matches our accuracy and we win on calibration. Detection takes about 14 to 24 seconds, the price of cutting false alarms to about one an hour. Real-data results cover a handful of windows so far.</aside>
   </section>
 
   <section class="slide s-app" data-title="Appendix: questions we expect">

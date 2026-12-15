@@ -11,8 +11,8 @@ Aditya Rai (lead), Sarvesh Shrirao, Rushank Bhoir. Background: `docs/abstract.pd
 (context only; its dates and schedule are not binding).
 
 One sentence: a 1-second order book direction forecaster whose conformal prediction sets
-stay calibrated through market shifts, and which retrains only when a shift actually
-hurts.
+stay calibrated through market shifts, and which retrains when its own errors rise (not on
+every change in the inputs).
 
 ## Ground rules
 
@@ -433,3 +433,28 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   which are paid Envato fonts and are not on this Mac; both are embedded in the .pptx as uncompressed EOT, the same format
   the template used for its own fonts. Swap in the real fonts when the owner provides the files. Still not opened in
   PowerPoint itself.
+
+- **0.5.17 (15 Dec): ten wording and number mistakes found in an outside review, all checked and fixed.** Every point
+  was verified against the code and the data files first (nine fully valid, "retrain only when it hurts" partly).
+  **Fixed:** (1) the candle caption said "next ten seconds"; the horizon is 10 steps of 100 ms = 1 s. (2) Regime memory
+  was sold as "within seconds"; it checks every 30 s (`bank_window` 300 steps) and needs two windows of evidence, and
+  the recurring demo switches 51 s and 61 s after the changes, so every page, the demo story (also in the data JSON),
+  both decks and DEMO.md now say "about a minute". (3) The dashed line was "where the rule changed"; in simulations it
+  marks an injected change (shape of the book, price rule, or both) and on real data a volatility burst. (4) "Not sure"
+  had two meanings on Live: the card and the share chart use the commit rule (recent accuracy), the triangles used
+  set size. `live.py` now sets `fsure = not abstain`, so card, triangles and chart agree; the answer-size chart no longer
+  uses the words confident / not sure (it counts 1, 2, 3 or 0 answers) and says so. Simulations and real replays still
+  fade a triangle when the set has more than one answer, and the caption says so. (5) 0.026 ms is the 99th percentile,
+  not the "slowest 1%": relabelled. (6) Plain adaptive conformal inference (`aci_only`) also holds 0.90 coverage;
+  the README tables now carry that column, the hero tile and notes say memory's gain is accuracy (0.45 vs 0.22), not
+  coverage. (7) "Retrains only when it hurts" became "retrains when its own errors rise"; the 20-seed harmless-only
+  numbers (0.45 retrains, 0.25 unnecessary, against 1.55 and 0.9 for KS) and the demo seed's three tried-and-kept
+  retrains are stated. (8) The Real market page text, README and DEMO.md now say the static model kept 92-93% coverage
+  in three of four 14 Dec windows, earned more in the 14:47 shock (24.7 vs 10.1 ticks per step), and that acting on every
+  forecast beat the trust layer 2.3x-6.2x in all four. (9) The 90% counts every answer set; sets with one answer were right
+  66-78% on the four windows. (10) Detection time is 14-24 s everywhere (the 'both' scenario alone gives 14-18 s; LEARN.md
+  and DEMO.md said 20-30 s); `reports/figures/policies_recurring.png` was a 4 Dec file showing 0.49, regenerated from the
+  benchmark it shows 0.45 like the README; on the hosted page the Live card now reads "Install to watch it live".
+  Pitch deck: slide 4 and 8 wording, a caveat in the slide 6 notes, PDF regenerated. `tests/test_claims.py` guards the
+  horizon, the "about a minute" wording, the demo's switch delay, the detection figure and the latency label.
+  Not done on purpose: the simulation charts still show four policies (no ACI-only line), to keep the layout.

@@ -128,7 +128,7 @@ reference data:
   only ~4 minutes long, so its baseline is less certain and its threshold must be higher.
   A fixed threshold made alarms cascade after a retrain.
 * Result: about one false alarm per hour on calm data (target 0.7), down from about
-  three, while the harmful shift is still caught in every run (now after 20-30 s instead
+  three, while the harmful shift is still caught in every run (now after about 14–24 s instead
   of ~10 s; fewer false alarms cost a little speed).
 
 ### 3.6 Reactions (`stream.py`), our main idea

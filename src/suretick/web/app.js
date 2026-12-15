@@ -557,8 +557,8 @@ function setHash(h) { history.replaceState(null, "", "#" + h); }
 const VIEWS = ["home", "live", "sim", "real", "data", "how"];
 // What to look at in the shared results block, per page.
 const LOOK_AT = {
-  sim: "Dashed vertical lines mark when the market's rules changed. Watch how quickly each line reacts, and how far it falls first.",
-  real: "Nobody injected these changes. What you see is what Bitcoin's order book did, replayed through every approach.",
+  sim: "Dashed vertical lines mark a change we injected: sometimes only the shape of the book, sometimes the price rule itself (the story above says which). Watch how quickly each line reacts, and how far it falls first.",
+  real: "Nobody injected these changes. What you see is what Bitcoin's order book did, replayed through every approach. A dashed line marks a burst of volatility, not a known change of rule. Read the scoreboard honestly: on these windows the model that never updates often kept its coverage above 90% (92–93% in three of four), and in the 14:47 burst it earned more under the toy score (24.7 vs 10.1 ticks per step); ours holds 90% everywhere by abstaining more.",
   data: "This is your file, replayed from the point where the model's training and calibration data end.",
 };
 
@@ -1041,7 +1041,7 @@ function renderLivePanels(s) {
   if (tot) {
     // A donut: four shares of one whole (every forecast checked so far), with the numbers beside it.
     // Built once, then only its arcs and numbers change, so it never flickers.
-    const parts = [[1, "1 answer: confident", css("--s3")], [2, "2 answers: not sure", css("--s2")], [3, "3 answers: no idea", css("--muted")], [0, "0 answers: nothing fits", css("--s1")]];
+    const parts = [[1, "1 answer", css("--s3")], [2, "2 answers", css("--s2")], [3, "3 answers", css("--muted")], [0, "0 answers", css("--s1")]];
     const R = 52, r = 34, NS = "http://www.w3.org/2000/svg";
     let d = sizes._donut;
     if (!d || d.wrap.parentNode !== sizes) {
@@ -1063,7 +1063,7 @@ function renderLivePanels(s) {
       mid.setAttribute("text-anchor", "middle"); mid.setAttribute("class", "donut-mid");
       d.big = document.createElementNS(NS, "tspan"); d.small = document.createElementNS(NS, "tspan");
       d.big.setAttribute("x", 0); d.big.setAttribute("y", 4);
-      d.small.setAttribute("x", 0); d.small.setAttribute("y", 18); d.small.textContent = "confident";
+      d.small.setAttribute("x", 0); d.small.setAttribute("y", 18); d.small.textContent = "one answer";
       mid.append(d.big, d.small); svg.append(mid);
       const legend = html("ul", { class: "donut-key" });
       parts.forEach(([, label, color]) => {
@@ -1077,7 +1077,7 @@ function renderLivePanels(s) {
       sizes.append(d.wrap);
     }
     d.Z = Z; d.tot = tot;
-    d.svg.setAttribute("aria-label", `Answer set sizes: ${pct(Z[1] / tot)} confident`);
+    d.svg.setAttribute("aria-label", `Answer set sizes: ${pct(Z[1] / tot)} with one answer`);
     const pos = (a, rad) => `${(rad * Math.sin(a)).toFixed(2)},${(-rad * Math.cos(a)).toFixed(2)}`;
     let a0 = 0;
     parts.forEach(([k, , color], i) => {
@@ -1305,7 +1305,7 @@ function renderLiveCharts() {
   const mixAt = (k) => pts.map((p) => (p.mix ? p.mix[k] : null));
   at("l-size", {
     stack: true,
-    series: [[1, "1 answer: confident", css("--s3")], [2, "2 answers: not sure", css("--s2")], [3, "3 answers: no idea", css("--muted")], [0, "0 answers: nothing fits", css("--s1")]]
+    series: [[1, "1 answer", css("--s3")], [2, "2 answers", css("--s2")], [3, "3 answers", css("--muted")], [0, "0 answers", css("--s1")]]
       .map(([k, name, color]) => ({ name, color, values: mixAt(k) })),
     domain: [0, 1], fmt: { axis: (v) => Math.round(v * 100) + "%", tip: pct }, label: "Live share of forecasts by answer set size",
   });
@@ -1379,6 +1379,9 @@ async function main() {
     setupLive(state.server);
   } else {
     $("dataOffline").hidden = false;
+    // On the hosted page there is no feed to watch: say what the Live card really leads to.
+    const go = document.querySelector(".xcard.primary .go");
+    if (go) go.textContent = "Install to watch it live";
   }
   const route = async () => {
     const [view, arg, sub] = location.hash.slice(1).split("/");

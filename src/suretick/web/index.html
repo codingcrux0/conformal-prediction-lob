@@ -154,7 +154,7 @@
           </div>
           <h1>A market forecast that <span class="hero-accent">knows when it stops working</span></h1>
           <p class="lead">Markets change their rules without warning, and a model trained on yesterday's rules fails silently.
-            SureTick forecasts the next second from the order book, keeps its uncertainty honest, and retrains only when a change actually hurts.</p>
+            SureTick forecasts the next second from the order book, keeps its uncertainty honest, and retrains when its own mistakes rise, not on every change in the inputs.</p>
         </div>
 
         <aside class="hero-glass glass-surface" aria-label="System highlights">
@@ -166,12 +166,12 @@
             <div class="hm">
               <span class="hm-k">Coverage when a harmful regime returns</span>
               <strong class="hm-v accent">89%</strong>
-              <small>A model that never updates: 62%</small>
+              <small>Never updates: 62%. Adaptive coverage alone also holds 90%; memory adds accuracy (45% vs 22%)</small>
             </div>
             <div class="hm">
               <span class="hm-k">Time to notice a harmful change</span>
-              <strong class="hm-v">14–18 s</strong>
-              <small>Noticed in 100% of simulated runs</small>
+              <strong class="hm-v">14–24 s</strong>
+              <small>Noticed in 100% of simulated first shifts</small>
             </div>
             <div class="hm">
               <span class="hm-k">Commit promise</span>
@@ -179,7 +179,7 @@
               <small>It acts only when recently right at least this often</small>
             </div>
             <div class="hm">
-              <span class="hm-k">Time per forecast (slowest 1%)</span>
+              <span class="hm-k">Time per forecast (99% finish within)</span>
               <strong class="hm-v">0.026 ms</strong>
               <small>Benchmark loop, one core, against a 1 ms budget</small>
             </div>
@@ -219,7 +219,7 @@
       <div class="fgrid top3">
         <article class="fcard">
           <h3>Says “not sure” instead of guessing</h3>
-          <p>Every forecast comes with a set of answers. One answer means confident.</p>
+          <p>Every forecast comes with a set of answers. One answer means confident. The 90% promise counts every set, wide ones included; when the set had one answer it was right 66–78% of the time on the recorded windows.</p>
           <svg class="ill ill-sets" viewBox="0 0 240 110" aria-hidden="true">
             <g class="chip c-down"><rect x="14" y="22" width="64" height="34" rx="10"/><text x="46" y="44" text-anchor="middle">Down</text></g>
             <g class="chip c-flat"><rect x="88" y="22" width="64" height="34" rx="10"/><text x="120" y="44" text-anchor="middle">Flat</text></g>
@@ -230,7 +230,7 @@
           </svg>
         </article>
         <article class="fcard">
-          <h3>Notices a harmful change in 14–18 seconds</h3>
+          <h3>Notices a harmful change in 14–24 seconds</h3>
           <p>A drop in its own accuracy sets off the alarm, before the damage builds up.</p>
           <svg class="ill ill-detect" viewBox="0 0 300 110" aria-hidden="true">
             <line class="grid" x1="10" x2="290" y1="90" y2="90"/>
@@ -248,7 +248,7 @@
             <g class="mdl m1"><rect x="14" y="24" width="64" height="44" rx="10"/><text x="46" y="51" text-anchor="middle">Model A</text></g>
             <g class="mdl m2"><rect x="88" y="24" width="64" height="44" rx="10"/><text x="120" y="51" text-anchor="middle">Model B</text></g>
             <g class="mdl m3"><rect x="162" y="24" width="64" height="44" rx="10"/><text x="194" y="51" text-anchor="middle">Model C</text></g>
-            <text class="cap" x="120" y="96" text-anchor="middle">Switches in seconds, no retraining</text>
+            <text class="cap" x="120" y="96" text-anchor="middle">Switches back in about a minute</text>
           </svg>
         </article>
       </div>
@@ -267,8 +267,8 @@
           </svg>
         </article>
         <article class="fcard">
-          <h3>0.026 ms per forecast</h3>
-          <p>The slowest 1% of forecasts in the benchmark loop, on one core. The budget is 1 ms. In the live app, which wakes every 100 ms, a laptop takes about 0.4 ms.</p>
+          <h3>99% of forecasts within 0.026 ms</h3>
+          <p>In the benchmark loop, on one core (median 0.016 ms). The budget is 1 ms. In the live app, which wakes every 100 ms, a laptop takes about 0.4 ms.</p>
           <svg class="ill ill-belt" viewBox="0 0 300 110" aria-hidden="true">
             <path id="beltPath" class="belt" d="M-20 78C30 78 60 40 150 40C240 40 270 78 320 78"/>
             <g class="rider"><rect x="-9" y="-9" width="18" height="18" rx="5"/><animateMotion dur="7s" begin="0s" repeatCount="indefinite" rotate="auto"><mpath href="#beltPath"/></animateMotion></g>
@@ -309,9 +309,9 @@ suretick-env/bin/suretick serve</code>
       </header>
       <div class="cols">
         <div class="about-card glass-surface"><span class="step-num">01</span><h3>1. Forecast</h3><p>A gradient-boosted model reads the order book (who wants to buy or sell, and how much) and estimates whether the price will go down, stay flat or go up in the next second.</p></div>
-        <div class="about-card glass-surface"><span class="step-num">02</span><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain.</p></div>
-        <div class="about-card glass-surface"><span class="step-num">03</span><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain only for the second.</p></div>
-        <div class="about-card glass-surface"><span class="step-num">04</span><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, within seconds, instead of retraining.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">02</span><h3>2. Stay honest</h3><p>Conformal prediction wraps each forecast in an answer set that contains the truth 90% of the time. One answer means a confident forecast. Several answers means "not sure", so we abstain. The 90% counts every set, wide ones included; sets with one answer were right 66–78% of the time on the recorded windows.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">03</span><h3>3. Tell shifts apart</h3><p>Some changes only alter the inputs and do no harm. Others break the model. We watch both, reweight on the first kind and retrain when the model's own errors rise. A new model is adopted only if it beats the old one.</p></div>
+        <div class="about-card glass-surface"><span class="step-num">04</span><h3>4. Remember regimes</h3><p>Past models are kept. When a regime returns, the system switches back to the model that fits, in about a minute (it checks every 30 s and needs 60 s of settled outcomes), instead of retraining for several minutes.</p></div>
       </div>
       <div class="how-extra">
         <div class="about-card glass-surface"><span class="step-num">05</span><h3>The trust layer</h3><p>A separate layer that works with any forecasting model. It only looks at the model's own matured mistakes. When the model stops working it stands down, and once enough outcomes are in it tries a small correction of the model's outputs. It never invents a fix when the signal is gone.</p></div>
@@ -319,7 +319,7 @@ suretick-env/bin/suretick serve</code>
       </div>
       <div class="limits-box glass-surface">
         <h3 class="limits-title">What this is not</h3>
-        <p>The simulations inject changes at known times so detection delay can be measured; the real-market pages show what happened on Binance. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure".</p>
+        <p>The simulations inject changes at known times so detection delay can be measured; the real-market pages show what happened on Binance. The value score is a measuring stick for forecasts, not a trading profit claim. One-second direction is hard, so the model often says "not sure". Adaptive conformal prediction alone also keeps coverage near 90%; what the extra reactions add is accuracy. On the recorded windows the model that never updates often kept its coverage and earned more under the toy score, because ours abstains more.</p>
       </div>
       <section id="install" class="install-wrap">
         <div class="install-box glass-surface">
@@ -444,7 +444,7 @@ suretick-env\Scripts\suretick live</code></pre>
           </div>
           <details class="stage-help glass-surface">
             <summary>How to read this chart</summary>
-            <p>The mid price is halfway between the best bid and the best ask. Each candle covers a few seconds: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is the model&rsquo;s forecast: up under the candle means &ldquo;going up&rdquo;, down over it means &ldquo;going down&rdquo;. Filled was right, hollow wrong, faded not sure.</p>
+            <p>The mid price is halfway between the best bid and the best ask. Each candle covers a few seconds: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is the model&rsquo;s forecast: up under the candle means &ldquo;going up&rdquo;, down over it means &ldquo;going down&rdquo;. Filled was right, hollow wrong, faded: the model held back, because its recent accuracy was below the commit promise (the same rule as the &ldquo;Not sure&rdquo; on the forecast card).</p>
             <p>The strip under the candles is order-book activity: how much size was added or taken at the best five price levels. It is not traded volume, which the exchange feed used here does not carry. To look back, drag the chart sideways or swipe two fingers sideways on the trackpad; press Live to return to the latest candle. Pinch (two fingers on a phone, or a trackpad) or scroll on the time row to show more or less time; arrow keys scroll and + / - zoom when the chart is selected. The page keeps the last four hours. Scroll on the price scale (or drag it up and down) to zoom the price, drag the line above the strip to resize it, and double-click an axis to reset.</p>
           </details>
         </section>
@@ -471,10 +471,10 @@ suretick-env\Scripts\suretick live</code></pre>
               <figcaption><h3>Would a market maker profit?</h3><p>Cumulative toy score in ticks: each confident forecast pulls a quote, then the next second shows what it saved or cost.</p></figcaption>
             </figure>
             <figure class="chart glass-surface" id="l-abst">
-              <figcaption><h3>How often it says &ldquo;not sure&rdquo;</h3><p>Share of forecasts over the last minute with more than one answer.</p></figcaption>
+              <figcaption><h3>How often it says &ldquo;not sure&rdquo;</h3><p>Share of forecasts over the last minute where the model held back instead of acting, because its recent accuracy was below the commit promise. This is the rule behind &ldquo;Not sure&rdquo; on the forecast card.</p></figcaption>
             </figure>
             <figure class="chart glass-surface" id="l-size">
-              <figcaption><h3>What the model says over time</h3><p>Over the last minute, the share of forecasts with one answer (confident), two (not sure), three (no idea) or none. The layers always add up to 100%.</p><ul class="mixkey"><li><i style="background:var(--s3)"></i>Confident</li><li><i style="background:var(--s2)"></i>Not sure</li><li><i style="background:var(--muted)"></i>No idea</li><li><i style="background:var(--s1)"></i>Nothing fits</li></ul></figcaption>
+              <figcaption><h3>What the model says over time</h3><p>Over the last minute, the share of forecasts whose answer set had one answer, two, three or none. This counts the size of the set only; the forecast card also needs the model's recent accuracy to be high enough before it says &ldquo;Confident&rdquo;. The layers always add up to 100%.</p><ul class="mixkey"><li><i style="background:var(--s3)"></i>1 answer</li><li><i style="background:var(--s2)"></i>2 answers</li><li><i style="background:var(--muted)"></i>3 answers</li><li><i style="background:var(--s1)"></i>0 answers</li></ul></figcaption>
             </figure>
             <figure class="chart glass-surface" id="l-mon">
               <figcaption><h3>How close the alarms are</h3><p>Each monitor as a share of its alarm threshold. At 100% it fires.</p></figcaption>
@@ -554,7 +554,7 @@ suretick-env\Scripts\suretick serve</code></pre>
         </div>
         <figure class="chart glass-surface" id="c-price" hidden>
           <figcaption><h3>What did the model expect, and what did the market do?</h3>
-            <p>The mid price as candles: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is what the model forecast at the end of each candle for the next ten seconds: up under the candle means “going up”, down over it means “going down”. Filled was right, hollow wrong, faded not sure, and none means “flat”. The dashed line is where the rule of the market changed.</p></figcaption>
+            <p>The mid price as candles: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is what the model forecast at the end of each candle for the next second: up under the candle means “going up”, down over it means “going down”. Filled was right, hollow wrong, faded not sure (more than one answer in the set), and none means “flat”. The dashed line marks the moment the market changed: in a simulation, a change we injected (the book&rsquo;s shape, the price rule, or both); on a real recording, a sudden burst of volatility. A real recording does not tell us that a rule changed.</p></figcaption>
           <div class="seg-row">
             <div id="pxKind" class="seg" role="group" aria-label="Chart type">
               <button type="button" data-k="candles" aria-pressed="true">Candles</button>
@@ -585,7 +585,7 @@ suretick-env\Scripts\suretick serve</code></pre>
         </figure>
         <figure class="chart glass-surface" id="c-trust" hidden>
           <figcaption><h3>What would a trading desk have done?</h3>
-            <p>The same model, trained once and never updated, acted on three ways. The lines are the running total of the quote-pull score above, in price ticks. The trust layer watches the model's own mistakes. When the model stops working it stands down; once enough outcomes are in, it tries a small correction of the model's outputs (shaded in blue) and goes back to the model if the market returns to what it knows.</p></figcaption>
+            <p>The same model, trained once and never updated, acted on three ways. The lines are the running total of the quote-pull score above, in price ticks. The trust layer watches the model's own mistakes. When the model stops working it stands down; once enough outcomes are in, it tries a small correction of the model's outputs (shaded in blue) and goes back to the model if the market returns to what it knows. In the simulations the layer earns more than acting blindly. On the real recordings, acting on every forecast earned more under this toy score (2 to 6 times in all four windows): the layer is a risk control, not a profit claim.</p></figcaption>
           <div id="trustLegend" class="legend"></div>
         </figure>
         <figure class="chart glass-surface" id="c-map">

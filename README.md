@@ -6,8 +6,8 @@
 **Calibrated, shift-aware order book forecasting, live.** SureTick predicts whether a price
 will go down, stay flat or go up in the next second, and wraps every forecast in an answer
 set that is right 90% of the time. It watches for market changes, tells **harmless**
-changes from **harmful** ones, retrains only when it must, and **remembers past regimes**
-so it can switch back to the right model within seconds when a regime returns. It runs on
+changes from **harmful** ones, retrains when its own errors rise (not on every change in the inputs), and **remembers past regimes**
+so it can switch back to the right model in about a minute when a regime returns. It runs on
 simulated markets, on recorded Bitcoin order books, **live on Binance**, and on your own
 data.
 
@@ -124,7 +124,7 @@ git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,research]"
-pytest                      # 219 tests
+pytest                      # 226 tests
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
 
@@ -169,8 +169,8 @@ order book ─► features ─► LightGBM ─► conformal answer set ─► fo
 
 | Idea | Why it matters |
 |---|---|
-| **Retrain only when it hurts.** Input alarms reweight; only error alarms act. | About two in three input alarms are harmless, so "retrain on every alarm" wastes effort and can make things worse. |
-| **Regime memory.** A bank of past models and instant switching. | A returning regime is fixed in seconds instead of minutes (the delay of retraining on fresh labels). |
+| **Retrain less, on error alarms only.** Input alarms reweight; only error alarms act, and a new model is adopted only if it beats the old one on fresh data. | About two in three input alarms are harmless, so "retrain on every alarm" wastes effort and can make things worse. On a harmless-only shift it tried 0.45 retrains per run (0.25 unnecessary) against 1.55 (0.9) for retraining on every KS alarm. It is not zero: in the demo seed it tried three and kept the old model each time. |
+| **Regime memory.** A bank of past models and instant switching. | A returning regime is fixed in about a minute (a check every 30 s that needs 60 s of settled outcomes) instead of the several minutes retraining on fresh labels takes. |
 | **Thresholds that respect the data.** Alarm limits come from the data's own autocorrelation and from how uncertain the error baseline is. | A textbook KS test fires on 97% of checks in a calm market. Ours: about one false error alarm per hour. |
 | **A market-maker score.** Forecast quality as adverse-selection ticks. | Turns "accuracy" into the quantity a trading desk cares about. |
 | **Live, with the same guarantees.** The full system on a real exchange feed. Features, model and conformal set take 0.016 ms (median) and 0.026 ms (P99) in the benchmark loop on a quiet machine. In the live app, which wakes every 100 ms, a laptop's CPU caches go cold between snapshots and the same work takes about 0.4 ms (the Live page shows the real number); the whole step with the drift checks averages about 0.5 ms, against a 100 ms feed interval. | Not only a backtest: the same rules run on Binance, with training off the hot path. |
@@ -193,23 +193,28 @@ they react. Mean and 95% bootstrap interval over **20 random seeds**
 
 **A harmful regime comes, goes and returns** (the scenario where regime memory matters):
 
-| | Static | Retrain on KS alarm | Retrain on Page-Hinkley | Shift-aware | **+ regime memory** |
-|---|---|---|---|---|---|
-| Coverage while the harmful regime returns (promise 0.90) | 0.62 | 0.71 | 0.70 | 0.90 | **0.89** [0.893, 0.896] |
-| Accuracy while it returns | 0.22 | 0.29 | 0.27 | 0.27 | **0.45** [0.44, 0.46] |
-| Coverage over the whole stream | 0.71 | 0.76 | 0.83 | 0.90 | **0.90** |
-| Accuracy when it commits to one answer | 0.35 | 0.42 | 0.50 | 0.66 | **0.71** [0.70, 0.71] |
-| Market-maker value (ticks per step) | −0.25 | −0.15 | −0.03 | +0.08 | **+0.145** [0.138, 0.153] |
-| Retrains / switches to a stored model | 0 / 0 | 1.6 / 0 | 2.9 / 0 | 3.3 / 0 | 1.6 / 2.0 |
+| | Static | Adaptive conformal only (ACI) | Retrain on KS alarm | Retrain on Page-Hinkley | Shift-aware | **+ regime memory** |
+|---|---|---|---|---|---|---|
+| Coverage while the harmful regime returns (promise 0.90) | 0.62 | 0.90 | 0.71 | 0.70 | 0.90 | **0.89** [0.893, 0.896] |
+| Accuracy while it returns | 0.22 | 0.22 | 0.29 | 0.27 | 0.27 | **0.45** [0.44, 0.46] |
+| Coverage over the whole stream | 0.71 | 0.90 | 0.76 | 0.83 | 0.90 | **0.90** |
+| Accuracy when it commits to one answer | 0.35 | 0.63 | 0.42 | 0.50 | 0.66 | **0.71** [0.70, 0.71] |
+| Market-maker value (ticks per step) | −0.25 | +0.06 | −0.15 | −0.03 | +0.08 | **+0.145** [0.138, 0.153] |
+| Retrains / switches to a stored model | 0 / 0 | 0 / 0 | 1.6 / 0 | 2.9 / 0 | 3.3 / 0 | 1.6 / 2.0 |
+
+**Read the coverage row carefully.** Adaptive conformal inference alone (no retraining, no
+memory) already holds coverage at 0.90 over the whole run. What the shift-aware reactions and
+regime memory add is accuracy and value (0.45 against 0.22 while the regime returns, 0.71
+against 0.63 when committing), not the coverage promise itself.
 
 **A harmless shift, then a harmful one** (no regime returns):
 
-| | Static | Retrain on KS alarm | Retrain on Page-Hinkley | **Shift-aware** |
-|---|---|---|---|---|
-| Coverage during the harmful shift | 0.59 | 0.65 | 0.63 | **0.90** |
-| Accuracy after the harmful shift | 0.22 | 0.26 | 0.49 | **0.49** |
-| Coverage over the whole stream | 0.76 | 0.80 | 0.85 | **0.90** |
-| Harmful shift detected by | n/a | KS in 25% of runs | Page-Hinkley in 100%, in about 26 s | CUSUM in 100%, in about 14–18 s |
+| | Static | Adaptive conformal only (ACI) | Retrain on KS alarm | Retrain on Page-Hinkley | **Shift-aware** |
+|---|---|---|---|---|---|
+| Coverage during the harmful shift | 0.59 | 0.90 | 0.65 | 0.63 | **0.90** |
+| Accuracy after the harmful shift | 0.22 | 0.22 | 0.26 | 0.49 | **0.49** |
+| Coverage over the whole stream | 0.76 | 0.90 | 0.80 | 0.85 | **0.90** |
+| Harmful shift detected by | n/a | n/a (no detector) | KS in 25% of runs | Page-Hinkley in 100%, in about 26 s | CUSUM in 100%, in about 14–18 s (24 s when it is the only shift) |
 
 **False alarms on a calm market** (no shift at all): our error monitor raises 1.1 false
 alarms per hour [0.5, 1.8] (target 0.7) and retrains 0.4 times per 30-minute run, while
@@ -243,6 +248,15 @@ holds: coverage 0.90 [0.90, 0.90] for ours against 0.86 [0.81, 0.90] for the sta
 during the five minutes after the event 0.90 against 0.79 [0.69, 0.89]. Accuracy when
 committing to one answer is 0.76 [0.69, 0.80] against 0.74 [0.69, 0.77]. Value is 8.1 against
 11.1 ticks per step (intervals overlap widely), because ours abstains more (73% against 59%).
+
+**The four windows on the app's Real market page (14 Dec 2026)** do not all favour us, and the
+page says so. The model that never updates kept 92–93% coverage in three of the four windows
+(ours: 90%), and sagged to 82% in the 14:47 shock. In that shock it earned more under the toy
+score (24.7 against 10.1 ticks per step), because ours abstains more (96% against 90%). Acting
+on every forecast also earned 2 to 6 times more than the trust layer in all four windows. Our
+claim on real data is the calibrated 90% answer set, not a higher toy score. When the answer
+set has one answer it was right 66–78% of the time (the 90% counts every set, wide ones
+included).
 
 **Live:** a 26-minute live session on Bitcoin (4 Dec 2026, learned from the stream) checked
 7,680 forecasts and held 89.9% coverage, with 69% accuracy when it committed to one answer.
@@ -347,6 +361,11 @@ risk control, not a profit claim.
 
 ### Honest limitations
 
+* **Retraining less is not retraining never.** The error alarm can trip on a harmless shift. Over
+  20 seeds the system tried 0.45 retrains per run (0.25 unnecessary), against 1.55 (0.9) for
+  retraining on every KS alarm. Regime memory switches back in about a minute, not seconds.
+* **Plain adaptive conformal inference already keeps coverage at 0.90.** Our reactions add
+  accuracy and value on top of it, not the coverage promise.
 * **Memory only helps when regimes return.** Without a return, "shift-aware" and "+ regime
   memory" are equal (0.487 vs 0.490 accuracy after the harmful shift).
 * **Page-Hinkley retraining matches us after a one-time shift** (0.486 vs 0.487 accuracy).
@@ -369,7 +388,7 @@ risk control, not a profit claim.
 
 About 67% of KS input alarms are *not* followed by an error alarm within five minutes, and KS
 catches the harmful shift in only 25–95% of runs (after 4–7 minutes), while the error monitor
-catches it in 100% of runs within seconds.
+catches it in 100% of runs, in about 14–24 s.
 
 ### Why textbook tests fail here (`scripts/check_calibration.py`, calm market)
 
@@ -446,7 +465,7 @@ src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mo
 src/suretick/retrain.py  the rule that decides whether a retrained model replaces the shipped one
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners, check_install.py (the install test)
-tests/            219 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            226 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), pitch/ (the PowerPoint pitch deck), TEAM.md
 ```
 

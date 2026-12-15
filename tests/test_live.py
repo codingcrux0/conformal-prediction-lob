@@ -333,3 +333,13 @@ def test_an_error_alarm_is_a_warning_until_the_retraining_it_set_off_ends():
     eng._event(eng.t, "refit_new", "Retrained and adopted the new model")  # the recovery replaces the alarm
     w = eng.snapshot()["warning"]
     assert w["level"] == "ok" and w["title"].startswith("Adapted")
+
+
+def test_a_forecast_triangle_is_faded_by_the_same_rule_as_the_forecast_card(replay):
+    """One meaning of "not sure" on the Live page: the card, the chart marks and the share chart agree."""
+    from suretick.live import STEP_SECONDS
+
+    eng, _, _ = replay
+    last = eng.last_call
+    j = eng._i(round(last["fs"] / STEP_SECONDS))
+    assert last["fsure"] == int(not eng.abstain[j])

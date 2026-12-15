@@ -59,8 +59,8 @@ rather say 'not sure' than be confidently wrong."
 **2:00 What is new (45 s).** Show **Simulations → comes, goes and returns**. "Three ideas.
 First, we tell harmless changes from harmful ones: a change in the inputs only reweights
 our calibration, and only a rise in our own errors triggers retraining. Second, regime
-memory: we keep past models, so when a regime returns we switch back in seconds instead
-of retraining for minutes. Watch the blue line jump back at minutes 20 and 28, when the
+memory: we keep past models, so when a regime returns we switch back in about a minute instead
+of retraining for several minutes. Watch the blue line jump back about a minute after minutes 20 and 28, when the
 market recovers and when the harmful regime returns, while the others lag. Third, every threshold is learned from the data's own autocorrelation; the textbook
 test fires on 97% of checks in a calm market."
 
@@ -119,9 +119,20 @@ and no leakage (tests prove it).
 commit rule (five shock windows, wide intervals), and acting on every forecast earned more under
 our toy score. It is a risk control, not a profit claim.
 
+**Is 90% the same as 90% accuracy?** No. The 90% is how often the true outcome is inside the
+answer set, counting wide sets. When the set has one answer, the top guess was right 66% to 78% of
+the time on the four recorded windows.
+
+**Doesn't the plain adaptive method give 90% too?** Yes: adaptive conformal inference alone holds
+coverage near 0.90 (it is in the README tables as "ACI only"). What the shift-aware reactions and regime
+memory add is accuracy and value: 0.45 against 0.22 while a harmful regime returns.
+
+**Does the static model always lose on real data?** No. On three of the four 14 Dec windows it kept
+92% to 93% coverage and earned more under the toy score; it sagged to 82% in the 14:47 shock. Say so.
+
 **What are the weaknesses?** Regime memory only helps when regimes return. After a one-time
 shift, retraining on Page-Hinkley alarms matches our accuracy; we win on calibration.
-Detection now takes about 20–30 s, the price of cutting false alarms to about one per
+Detection now takes about 14–24 s, the price of cutting false alarms to about one per
 hour. Real-data results cover a handful of windows so far.
 
 **How fast is it?** In a tight loop on one core, from snapshot to forecast (features, model,
