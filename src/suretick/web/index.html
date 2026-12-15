@@ -415,6 +415,13 @@ suretick live</code></pre>
                     <button type="button" data-s="15" aria-pressed="false">15 s</button>
                     <button type="button" data-s="60" aria-pressed="false">1 min</button>
                   </div>
+                  <div id="priceNav" class="seg" role="group" aria-label="Scroll and zoom the chart">
+                    <button type="button" id="priceBack" title="Scroll back in time" aria-label="Scroll back in time">&#9664;</button>
+                    <button type="button" id="priceFwd" title="Scroll forward" aria-label="Scroll forward" disabled>&#9654;</button>
+                    <button type="button" id="priceZoomOut" title="Zoom out: show more time" aria-label="Zoom out, show more time">&minus;</button>
+                    <button type="button" id="priceZoomIn" title="Zoom in: show less time" aria-label="Zoom in, show less time">+</button>
+                    <button type="button" id="priceLive" title="Back to the latest candle" hidden>Live</button>
+                  </div>
                   <label class="inline-check"><input type="checkbox" id="priceCalls" checked> Show forecasts</label>
                 </div>
               </div>
@@ -424,7 +431,7 @@ suretick live</code></pre>
           <details class="stage-help glass-surface">
             <summary>How to read this chart</summary>
             <p>The mid price is halfway between the best bid and the best ask. Each candle covers a few seconds: the box runs from the start price to the end price, and the thin line shows the high and low. Green closed higher, orange lower. A triangle is the model&rsquo;s forecast: up under the candle means &ldquo;going up&rdquo;, down over it means &ldquo;going down&rdquo;. Filled was right, hollow wrong, faded not sure.</p>
-            <p>The strip under the candles is order-book activity: how much size was added or taken at the best five price levels. It is not traded volume, which the exchange feed used here does not carry. Scroll on the price scale (or drag it up and down) to zoom the price, scroll on the time row to show more or fewer candles, drag the line above the strip to resize it, and double-click an axis to reset.</p>
+            <p>The strip under the candles is order-book activity: how much size was added or taken at the best five price levels. It is not traded volume, which the exchange feed used here does not carry. To look back, drag the chart sideways (or swipe, or use the arrow buttons); press Live to return to the latest candle. The minus and plus buttons (or scrolling on the time row, or pinching) show more or less time at once; the page keeps the last four hours. Scroll on the price scale (or drag it up and down) to zoom the price, drag the line above the strip to resize it, and double-click an axis to reset.</p>
           </details>
         </section>
 

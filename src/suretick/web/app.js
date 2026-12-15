@@ -52,7 +52,7 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const state = {
   view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
   focus: "regime_bank", mapMetric: "coverage", priceKind: "candles", priceBucket: 5, pxKind: "candles", pxGroup: 3, pxCalls: true, priceCalls: true, charts: [], server: null, uploaded: null,
-  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0, tab: "market", zoom: { y: 1, n: 60, volH: 56 } },
+  live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0, tab: "market", zoom: { y: 1, n: 60, volH: 56, end: null }, view: null },
 };
 
 function svg(tag, attrs = {}, parent) {
@@ -629,6 +629,12 @@ function buildTabs() {
   $("priceCalls").addEventListener("change", (e) => { state.priceCalls = e.target.checked; renderLiveCharts(); });
   document.querySelectorAll("#priceKind button").forEach((b) => b.addEventListener("click", () => { state.priceKind = b.dataset.k; renderLiveCharts(); }));
   document.querySelectorAll("#priceBucket button").forEach((b) => b.addEventListener("click", () => { state.priceBucket = +b.dataset.s; renderLiveCharts(); }));
+  const half = () => Math.max(1, Math.round(state.live.zoom.n / 2));
+  $("priceBack").addEventListener("click", () => { panLive(half()); redrawSoon(); });
+  $("priceFwd").addEventListener("click", () => { panLive(-half()); redrawSoon(); });
+  $("priceLive").addEventListener("click", () => { state.live.zoom.end = null; redrawSoon(); });
+  $("priceZoomOut").addEventListener("click", () => zoomTime(1.5));
+  $("priceZoomIn").addEventListener("click", () => zoomTime(1 / 1.5));
   document.querySelectorAll("#mapMetric button").forEach((b) => b.addEventListener("click", () => { state.mapMetric = b.dataset.m; renderTrustMap(); }));
   document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => {
     const v = b.dataset.v, arg = v === "sim" ? state.scenario : v === "real" ? state.real : v === "live" ? state.live.symbol : "";
@@ -742,7 +748,7 @@ async function showLive(arg) {
 async function startLive(symbol) {
   const res = await fetch(`api/live/start?symbol=${encodeURIComponent(symbol)}`, { method: "POST" });
   if (!res.ok) { $("liveMsg").textContent = "Could not start live mode."; return; }
-  if (state.live.symbol !== symbol) { state.live.points = []; state.live.count = 0; }
+  if (state.live.symbol !== symbol) { state.live.points = []; state.live.count = 0; state.live.zoom.end = null; }
   state.live.symbol = symbol;
   setHash("live/" + symbol);
   $("liveStop").disabled = false;
@@ -819,13 +825,13 @@ function setupDash() {
 function renderLive(s) {
   const L = state.live;
   if (s.status === "stopped") { stopPolling(); return; }
-  if (s.series_count != null && s.series_count < L.count) { L.points = []; L.count = 0; }  // restarted
+  if (s.series_count != null && s.series_count < L.count) { L.points = []; L.count = 0; L.zoom.end = null; }  // restarted
   if (s.series?.length) {
     // The answer holds points number (series_count - length) up to series_count. Keep only the ones not shown
     // yet, so a repeated answer cannot draw a point twice; the server's own list is the record of the rest.
     const first = s.series_count - s.series.length;
     L.points.push(...(first < L.count ? s.series.slice(L.count - first) : s.series));
-    if (L.points.length > 3600) L.points.splice(0, L.points.length - 3600);
+    if (L.points.length > HISTORY_POINTS) L.points.splice(0, L.points.length - HISTORY_POINTS);
     L.count = s.series_count;
   }
   L.last = s;
@@ -1056,7 +1062,7 @@ function priceCandles(pts, bucket) {
     const c = p.fs != null && byBucket.get(Math.floor(p.fs / bucket));
     if (c) c.f = { call: p.fcall, hit: p.fhit, sure: p.fsure };
   }
-  return out.slice(-200);  // the dashboard can show up to 200 candles (wheel on the time row)
+  return out;  // every candle of the kept history: the chart shows a window of them, which can be moved and resized
 }
 
 // Use the chosen candle length, unless it would give too few candles to read (just after the page opens):
@@ -1081,12 +1087,40 @@ const LIVE_HOSTS = ["l-rate", "l-price", "l-value", "l-abst", "l-size", "l-mon",
 
 // The wheel and drag gestures on the candle chart's axes (see candles.js) land here. The chart is redrawn at most
 // once per frame, so a fast wheel does not queue up work.
-const ZOOM_DEFAULT = { y: 1, n: 60, volH: 56 };
+const ZOOM_DEFAULT = { y: 1, n: 60, volH: 56, end: null };
+const HISTORY_POINTS = 4 * 3600;  // the page keeps four hours of once-a-second points to scroll back through
+const MAX_CANDLES = 600, MIN_CANDLES = 12;
 let zoomFrame = 0;
-function onLiveZoom(z) {
-  Object.assign(state.live.zoom, z.reset ? ZOOM_DEFAULT : z);
+function redrawSoon() {
   if (zoomFrame) return;
   zoomFrame = requestAnimationFrame(() => { zoomFrame = 0; renderLiveCharts(); });
+}
+// Move the window of candles `k` candles back in time (negative: forward). Where the window ends is kept as a
+// time (`end`, minutes; null = follow the newest candle), so new candles forming on the right do not move a
+// chart that was scrolled back.
+function panLive(k) {
+  const Z = state.live.zoom, V = state.live.view;
+  if (!V || !k) return;
+  const lowest = Math.min(V.count, V.candles.length) - 1;
+  const next = Math.min(Math.max(V.endIdx - k, lowest), V.candles.length - 1);
+  Z.end = next >= V.candles.length - 1 ? null : V.candles[next].t;
+  V.endIdx = next;  // several steps in one frame add up
+}
+function onLiveZoom(z) {
+  const Z = state.live.zoom;
+  if (z.reset) Object.assign(Z, ZOOM_DEFAULT);
+  else {
+    const { pan, ...rest } = z;
+    Object.assign(Z, rest);
+    if (pan) panLive(Math.trunc(pan));  // at once, so several drag steps in one frame all count
+  }
+  redrawSoon();
+}
+function zoomTime(factor) {
+  const Z = state.live.zoom;
+  const shownNow = state.live.view?.count ?? Z.n;  // from what is on screen, so a zoom is never a dead click
+  Z.n = Math.min(Math.max(Math.round(shownNow * factor), MIN_CANDLES), MAX_CANDLES);
+  redrawSoon();
 }
 const LIVE_WINDOW_MIN = 10;  // the live charts show the last ten minutes and scroll once that is full
 
@@ -1136,15 +1170,30 @@ function renderLiveCharts() {
     document.querySelectorAll("#priceKind button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === state.priceKind)));
     document.querySelectorAll("#priceBucket button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.s === state.priceBucket)));
     $("priceBucket").hidden = state.priceKind !== "candles";
+    $("priceNav").hidden = state.priceKind !== "candles";
     $("priceCalls").closest("label").hidden = state.priceKind !== "candles";
     $("priceCalls").checked = state.priceCalls;
     if (state.priceKind === "candles" && window.SureCandles) {
       const pick = chooseBucket(all, state.priceBucket);
       $("priceNote").textContent = pick.bucket === state.priceBucket ? "" : `Showing ${pick.bucket} s candles for now: ${state.priceBucket === 60 ? "1 minute" : state.priceBucket + " s"} candles need a little more history.`;
-      const Z = state.live.zoom, count = Math.round(Z.n);
-      const shown = pick.candles.slice(-count);  // a fixed number of columns: new candles join on the right
+      const Z = state.live.zoom, all2 = pick.candles, want = Math.round(Z.n);
+      // Zoomed out past the history there is, show all of it across the whole width, not a thin strip on the left.
+      const count = want > ZOOM_DEFAULT.n ? Math.max(ZOOM_DEFAULT.n, Math.min(want, all2.length)) : want;
+      let endIdx = all2.length - 1;  // the newest candle, unless the chart was scrolled back to an earlier time
+      if (Z.end != null) {
+        endIdx = Math.min(Math.max(all2.findLastIndex((c) => c.t <= Z.end + 1e-9), Math.min(count, all2.length) - 1), all2.length - 1);
+        if (endIdx >= all2.length - 1) Z.end = null;
+      }
+      state.live.view = { candles: all2, endIdx, count };
+      const behind = endIdx < all2.length - 1;
+      $("priceBack").disabled = endIdx <= Math.min(count, all2.length) - 1;
+      $("priceFwd").disabled = !behind;
+      $("priceLive").hidden = !behind;
+      if (!behind && want > Math.max(ZOOM_DEFAULT.n, all2.length)) $("priceNote").textContent = "Showing everything since this page opened. Zoom in with +.";
+      if (behind) $("priceNote").textContent = `Looking back ${minuteLabel(all2[all2.length - 1].t - all2[endIdx].t)} from the latest. Press Live to return.`;
+      const shown = all2.slice(Math.max(0, endIdx + 1 - count), endIdx + 1);  // a fixed number of columns
       candleChart = SureCandles.draw($("l-price"), {
-        minSlots: count, candles: shown, axis: "right", volume: true, volH: Z.volH, yScale: Z.y, glide: true, onZoom: onLiveZoom, kind: "candles", step: pick.bucket / 60, still: true,
+        minSlots: count, candles: shown, axis: "right", volume: true, volH: Z.volH, yScale: Z.y, glide: Z.end == null, onZoom: onLiveZoom, maxSlots: MAX_CANDLES, minSlotsLimit: MIN_CANDLES, kind: "candles", step: pick.bucket / 60, still: true,
         marks: state.priceCalls ? shown.map((c) => c.f || null) : [],
         extraTip: (i) => {
           const f = shown[i].f;

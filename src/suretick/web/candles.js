@@ -16,7 +16,9 @@
  * bands [{ from, to, kind }] and shifts [{ t, name }] in minutes, extraTip(i) for one more tooltip row.
  * Optional, for the live dashboard: axis "right" (price scale on the right), volume true (the strip),
  * volH (its height), yScale (price zoom, 1 = fit), glide (slide left when a new candle opens), and
- * onZoom({ y, n, volH } | { reset }) which is called by the wheel and drag gestures on the axes.
+ * onZoom({ y, n, volH, pan } | { reset }) which is called by the wheel and drag gestures: on the axes (price
+ * zoom, number of candles, strip height) and on the plot itself (drag sideways, or swipe: pan = whole
+ * candles to move back in time, negative = forward). maxSlots / minSlotsLimit bound the number of candles.
  */
 (function () {
   const NS = "http://www.w3.org/2000/svg";
@@ -207,13 +209,15 @@
     return { hide: leave, replay };
   }
 
-  // Gestures on the axes, wired once per host (the picture inside is rebuilt every second, so a handler on a
-  // piece of it would be lost half way through a drag): the wheel or a vertical drag on the price scale zooms
-  // the price, the wheel on the time row changes how many candles show, a drag on the divider resizes the strip,
-  // and a double click puts everything back.
+  // Gestures, wired once per host (the picture inside is rebuilt every second, so a handler on a piece of it
+  // would be lost half way through a drag): the wheel or a vertical drag on the price scale zooms the price,
+  // the wheel on the time row (or a pinch) changes how many candles show, a drag on the divider resizes the
+  // strip, a sideways drag or swipe on the plot scrolls back and forward in time, and a double click on an
+  // axis puts everything back.
   function wire(host) {
     if (host._wired) return;
     host._wired = true;
+    host.style.touchAction = "pan-y";  // a sideways finger drag scrolls the chart; a vertical one still scrolls the page
     const where = (e) => {
       const g = host._cs;
       if (!g) return null;
@@ -228,15 +232,30 @@
       const w = where(e);
       if (!w || !w.g.spec.onZoom) return;
       if (w.zone === "price") { e.preventDefault(); w.g.spec.onZoom({ y: clamp((w.g.spec.yScale || 1) * Math.exp(e.deltaY * 0.0016), 0.25, 4) }); }
-      else if (w.zone === "time") {
+      else if (w.zone === "time" || e.ctrlKey || e.metaKey) {  // a pinch on a trackpad arrives as a ctrl + wheel
         e.preventDefault();
         const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        w.g.spec.onZoom({ n: clamp(w.g.spec.minSlots + d * 0.12, 12, 200) });
+        w.g.spec.onZoom({ n: clamp(Math.round(w.g.spec.minSlots * Math.exp(d * (e.ctrlKey ? 0.01 : 0.002))), w.g.spec.minSlotsLimit || 12, w.g.spec.maxSlots || 200) });
+      } else if (w.zone === "plot" && (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey)) {  // a sideways swipe: scroll in time
+        e.preventDefault();
+        const dx = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        host._wacc = (host._wacc || 0) + (dx * (w.g.W / w.box.width)) / w.g.slot;  // left (positive) = later: swipe right goes back
+        const k = Math.trunc(host._wacc);
+        if (k) { host._wacc -= k; w.g.spec.onZoom({ pan: -k }); }
       }
     }, { passive: false });
     host.addEventListener("pointerdown", (e) => {
       const w = where(e);
-      if (!w || !w.g.spec.onZoom || (w.zone !== "price" && w.zone !== "divider")) return;
+      if (!w || !w.g.spec.onZoom || (e.button || 0) !== 0) return;
+      if (w.zone === "plot") {  // grab the chart and move it in time
+        host._drag = { zone: "plot", x: e.clientX, acc: 0 };
+        w.g.spec.hideTip();
+        host.style.cursor = "grabbing";
+        host.setPointerCapture?.(e.pointerId);
+        e.preventDefault();
+        return;
+      }
+      if (w.zone !== "price" && w.zone !== "divider") return;
       host._drag = { zone: w.zone, y0: e.clientY, s0: w.g.spec.yScale || 1, v0: w.g.volH };
       host.setPointerCapture?.(e.pointerId);
       e.preventDefault();
@@ -244,15 +263,22 @@
     host.addEventListener("pointermove", (e) => {
       const d = host._drag;
       if (d) {
-        const g = host._cs, h = g.root.getBoundingClientRect().height;
+        const g = host._cs, box = g.root.getBoundingClientRect(), h = box.height;
+        if (d.zone === "plot") {  // dragging right shows earlier candles
+          d.acc += ((e.clientX - d.x) * (g.W / box.width)) / g.slot;
+          d.x = e.clientX;
+          const k = Math.trunc(d.acc);
+          if (k) { d.acc -= k; g.spec.onZoom({ pan: k }); }
+          return;
+        }
         if (d.zone === "price") g.spec.onZoom({ y: clamp(d.s0 * Math.exp(((e.clientY - d.y0) / h) * 2.2), 0.25, 4) });  // down = zoom out, like the wheel
         else g.spec.onZoom({ volH: clamp(d.v0 - ((e.clientY - d.y0) / h) * g.H, 24, 140) });
         return;
       }
       const w = where(e);
-      host.style.cursor = !w ? "" : w.zone === "price" || w.zone === "divider" ? "ns-resize" : w.zone === "time" ? "ew-resize" : "";
+      host.style.cursor = !w ? "" : w.zone === "price" || w.zone === "divider" ? "ns-resize" : w.zone === "time" ? "ew-resize" : "grab";
     });
-    const end = () => { host._drag = null; };
+    const end = () => { if (host._drag?.zone === "plot") host.style.cursor = "grab"; host._drag = null; };
     host.addEventListener("pointerup", end);
     host.addEventListener("pointercancel", end);
     host.addEventListener("dblclick", (e) => { const w = where(e); if (w && w.zone !== "plot" && w.g.spec.onZoom) w.g.spec.onZoom({ reset: true }); });

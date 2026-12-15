@@ -92,7 +92,7 @@ def test_live_dashboard_has_three_pages_and_a_candle_chart_that_zooms_and_glides
         assert f'id="{pane}"' in html
     app = (WEB_DIR / "app.js").read_text()
     candles = (WEB_DIR / "candles.js").read_text()
-    assert "onZoom: onLiveZoom" in app and "glide: true" in app
+    assert "onZoom: onLiveZoom" in app and "glide: Z.end == null" in app
     assert "wire(host)" in candles and "scroll.animate" in candles
     assert "first < L.count" in app  # a repeated answer cannot draw a point twice
 
@@ -102,3 +102,15 @@ def test_forecast_headline_style_does_not_collide_with_the_chart_triangles():
     css = (WEB_DIR / "style.css").read_text()
     assert 'class: "call"' in (WEB_DIR / "candles.js").read_text()
     assert not re.search(r"^\.call[\s:\[{]", css, re.M) and not re.search(r"[\s>]\.call[\s:\[{]", css)
+
+
+def test_candle_chart_can_scroll_back_and_zoom_out_over_a_longer_history():
+    html = (WEB_DIR / "index.html").read_text()
+    for control in ("priceBack", "priceFwd", "priceZoomOut", "priceZoomIn", "priceLive"):
+        assert f'id="{control}"' in html
+    app = (WEB_DIR / "app.js").read_text()
+    candles = (WEB_DIR / "candles.js").read_text()
+    assert "out.slice(-200)" not in app  # every kept candle can be reached, not just the newest 200
+    assert "HISTORY_POINTS = 4 * 3600" in app and "MAX_CANDLES = 600" in app
+    assert "function panLive" in app and "Z.end" in app  # the scrolled-back window is anchored to a time
+    assert "pan:" in candles and 'zone: "plot"' in candles  # a drag on the plot and a swipe both pan

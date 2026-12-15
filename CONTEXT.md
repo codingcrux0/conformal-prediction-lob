@@ -311,4 +311,11 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   the chart points, no NaN or errors, coverage 0.90 to 0.93, forecast p50 0.47 to 0.52 ms, 12 of 12 rapid
   coin switches right. Directional calls were 0 in every 150 s window (the rule needs enough confident, mostly
   right guesses to meet the 0.75 target; it speaks later or not at all in quiet minutes).
+- **0.5.11 (15 Dec): scroll back and zoom out on the candle chart.** The page now keeps four hours of points
+  (`HISTORY_POINTS`) and every candle of them (the old 200-candle cap is gone); the chart shows a window of
+  `state.live.zoom.n` candles (12 to 600) that ends at `zoom.end`, a time in minutes (null follows the newest
+  candle, so candles forming on the right do not move a scrolled-back chart). Drag the plot sideways, swipe,
+  shift+wheel, or use the new back/forward/minus/plus/Live buttons in the chart bar; pinch or the wheel on the
+  time row changes how many candles show; zoomed out past the history it shows all of it across the width.
+  Gliding is off while scrolled back. Layout otherwise unchanged. Checked in a real browser against live BTC.
 
