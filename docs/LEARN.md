@@ -71,7 +71,10 @@ alarms
 ### 3.3 The model (`models.py`)
 * **LightGBM** (gradient-boosted decision trees) gives probabilities for down/flat/up.
 * Baselines: **majority class** (always the most common answer), **persistence** (the next
-  move repeats the last one), **logistic regression**. LightGBM must beat these to matter.
+  move repeats the last one), **logistic regression**. `python scripts/run_mvp.py` compares them on the
+  simulated market (seed 0, calm stretch): majority 0.385, persistence 0.594, logistic 0.674, LightGBM 0.659.
+  So LightGBM clearly beats the simple baselines but not logistic regression there (the simulator's price rule is
+  nearly linear in imbalance). The product is the safety layer around the model, which works with any of them.
 
 ### 3.4 Conformal prediction (`conformal.py`), the core idea
 A model's "70% sure" is often not really 70%. Conformal prediction fixes that without
@@ -145,8 +148,8 @@ Every policy uses the **same refit routine**, so comparisons are fair.
 Markets often *come back* to a state they were in before: news spikes, then calm returns,
 then another spike. Retraining from scratch each time takes minutes, because the new
 model needs a window of fresh, matured labels. So we **keep every model we have adopted**
-(up to 4). Every 1 second we score each stored model on the last 30 seconds of matured
-labels. If a stored model beats the one in use by a clear margin, we **switch to it at once**
+(up to 4). Every 30 seconds we score each stored model on the last 60 seconds of matured
+labels (a switch must win in both 30-second halves and by 3 standard errors, and at least 2 minutes must have passed since the last switch). If a stored model beats the one in use by a clear margin, we **switch to it at once**
 (and recalibrate its conformal sets on the same window). No retraining, no waiting.
 * Only matured labels are used, and a stored model is always out-of-sample on the window
   it is scored on, so there is no leakage.

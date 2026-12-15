@@ -466,3 +466,5 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   defaults to 1 and the old scenarios generate byte-identical data, tested). 20 seeds (results/benchmark_crash): coverage
   during the crash 0.65 static vs 0.90 ours, but also 0.90 for ACI-only; top-guess accuracy about a third for everyone;
   error alarm in about 90% of runs after about 28 s. Honest reading: a crash shows the promise holding, not prediction.
+
+* **Study guide (16 Dec 2026)**: `docs/study-guide/` holds a plain-English PDF for the finals (glossary, each part of the model with what/how/why/why-not, results with honest readings, 42 judge questions). Built from the code and README tables. Two things it records that are easy to get wrong: the Live page's "Confident / Not sure" is the commit rule (65% target), while simulations and replays call a set with more or fewer than one answer "not sure"; and on the simulated market logistic regression (0.674) edged LightGBM (0.659) in `scripts/run_mvp.py`, so never claim LightGBM is best. Also fixed docs that said regime memory scores every second (it is every 30 s).

@@ -162,8 +162,8 @@ order book ─► features ─► LightGBM ─► conformal answer set ─► fo
 3. **Tell shifts apart.** Input-only changes (a thinner book, but the same price rule) are
    usually harmless, so we keep the model and reweight the calibration data. Changes that
    hurt the model's errors trigger a fix.
-4. **Remember regimes.** Every adopted model is kept. Every second we score the stored models
-   on the last 30 seconds of settled outcomes and switch to a clearly better one at once.
+4. **Remember regimes.** Every adopted model is kept. Every 30 seconds we score the stored models
+   on the last minute of settled outcomes and switch to a clearly better one at once.
 
 ## What is new here
 
@@ -493,6 +493,7 @@ docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust
 * [`docs/LEARN.md`](docs/LEARN.md): a beginner's guide to every idea, file by file.
 * [`docs/TRUST.md`](docs/TRUST.md): the trust layer, how to use it with your own model, and its evidence and limits.
 * [`docs/DEMO.md`](docs/DEMO.md): the 3-minute demo, the backup plan and judges' questions.
+* [`docs/study-guide/`](docs/study-guide/SureTick-study-guide.pdf): a 28-page plain-English study guide (every idea, why it was chosen, what was not chosen, the honest results, 42 judge questions with answers). `guide.html` is its source; print it to PDF with Chrome.
 * [`docs/pitch/`](docs/pitch/README.md): the PowerPoint pitch deck (`SureTick-pitch.pptx`, built in the owner's template, with animations, transitions, speaker notes and a button that opens the live app; PDF backup included).
 * [`CONTEXT.md`](CONTEXT.md): project rules, decisions and current state.
 
