@@ -9,7 +9,11 @@ Three minutes, one laptop, the app. Rehearse it out loud at least three times.
 3. Open the **Live** tab and press **Start** on Bitcoin at least 5 minutes before your
    slot, so the running scores have something to show.
 4. Keep a second tab on the **Real market** view and a third on **Simulations →
-   A harmful regime that comes, goes and returns**.
+   A harmful regime that comes, goes and returns**. They load at once (the data is fetched ahead).
+5. Do not press **Run** on a simulation on stage: a new seed takes 15 to 30 seconds.
+6. Expect an **amber banner** about 40 seconds after Start: "the order book looks different from what the
+   model was trained on". It is real, not a fault: the shipped model was trained on an earlier session, so the
+   live book differs from it, the calibration is reweighted and coverage holds. Use it (see the script).
 
 ## What the Live page shows (for the question round)
 
@@ -23,8 +27,12 @@ to reset. The strip under the candles is order-book activity, not traded volume 
 over 30 session statistics (including the up or down calls it made and how often they were right, alarms, retrains, stored models, calibration size and processing
 time) and a CSV download of the whole session. **Graphs**: coverage and accuracy, market-maker
 value, "not sure" share, answer-set mix, how close the two alarms are to firing, spread, book
-imbalance, the order book as it is now and an event log. The numbers are live: do not quote any of
-them before the session has run for at least 5 minutes.
+imbalance, the order book as it is now and an event log. Above all three pages a **banner** appears when the market changes: amber when the inputs look different
+(nothing has gone wrong yet), red when the model's own mistakes cross the alarm level (it is retraining), green
+once it has adapted; it clears two minutes after the event. Next to "Top guess right" the page shows what
+always guessing the most common outcome would score ("Always flat scores 48%"), so a high number on a quiet coin
+is not mistaken for skill. The numbers are live: do not quote any of them before the session has run for at
+least 5 minutes.
 
 ## The 3-minute script
 
@@ -39,6 +47,8 @@ the next second. The model never gives a single guess without an answer set: one
 means confident, several mean 'not sure', and we abstain. The promise is that the set
 contains the truth 90% of the time. You can see the coverage since we started: it is
 holding the promise." Point at the Coverage number in the scorecard (it holds near 90%), then open **Graphs** to show the coverage line.
+If the amber banner is up, say: "It just noticed the live book no longer looks like the day it was trained on,
+reweighted itself, and the promise still holds. If its own mistakes rose, this turns red and it retrains."
 
 **1:15 Why it matters, on recorded data (45 s).** Show the **Real market** view. "Here we
 replayed a recorded Bitcoin session through four approaches. A fixed model's promise
@@ -68,6 +78,7 @@ can upload your own order book. Thank you."
 | Problem | What to do |
 |---|---|
 | No internet | Skip Live. Real market and Simulations work offline (the data ships with the app). |
+| The banner is red | A real alarm: "the model is getting worse". Say so, and point at the event log: it is retraining. Do not hide it. |
 | Live shows "Connection lost" | Say "the exchange connection dropped; it reconnects by itself" and move to Real market. |
 | The laptop dies | The online demo: https://codingcrux0.github.io/conformal-prediction-lob/ on any phone or laptop. |
 | A judge wants numbers | README results tables (20 seeds, 95% intervals) and `results/benchmark/summary.md`. |
@@ -78,9 +89,10 @@ can upload your own order book. Thank you."
 has a long-run guarantee that holds even when the data shift. Not inside every short
 window, which is why we chart rolling coverage and report it per phase.
 
-**Why abstain so much (60–88%)?** One-second direction is close to a coin flip most of the
-time. When we do commit, accuracy is much higher (about 80% on recorded Bitcoin vs 69%
-for the top guess overall). Abstaining is the honest answer.
+**Why abstain so much?** On Bitcoin and Ether the system says "not sure" about 80% of the time,
+because one-second direction is close to a coin flip most of the time (on quieter coins it is
+less). When it does commit, accuracy is higher: about 70% on live Bitcoin, against about 52% to 56% for
+the top guess overall. Abstaining is the honest answer.
 
 **How do you know you are not cheating with future data?** Labels reach every learner only
 after they mature (one second later, the maturity gate); training and calibration
@@ -113,18 +125,21 @@ Detection now takes about 20–30 s, the price of cutting false alarms to about 
 hour. Real-data results cover a handful of windows so far.
 
 **How fast is it?** In a tight loop on one core, from snapshot to forecast (features, model,
-conformal set) the median is about 16 microseconds and 99% of forecasts take under about 30
-to 50 microseconds, depending on how busy the laptop is (the budget is 1 ms). In the live app the
+conformal set) the median is about 16 microseconds and 99% of forecasts take under about 26
+to 42 microseconds, depending on how busy the laptop is (the budget is 1 ms). In the live app the
 feed delivers one snapshot every 100 ms, the laptop's core idles in between, and the same work
-takes about 0.4 ms; the Live page shows that real number under Session statistics. Retraining
+takes about 0.5 ms; the Live page shows that real number under Session statistics. Retraining
 runs in a background thread. Some trading systems quote 10 to 20 microseconds: that is
 usually compiled code on a pinned core, and ours is Python.
 
 **Why is accuracy not 80%?** Because that number answers a different question. On raw
-one-second Bitcoin moves the price does not move at all in half the seconds. Three-way
-accuracy on four unseen hours is 57%, and up-versus-down when the price moved is 73%. When
-the system commits to one answer it reaches the accuracy it promises (65% by default, 80% on
-the calm recorded window). The numbers come from `scripts/check_accuracy.py`.
+one-second Bitcoin moves the price does not move at all in half the seconds. Across three unseen test
+windows (3 to 4 hours each), three-way accuracy on Bitcoin is 51% to 57% (always guessing "flat" scores 48%),
+and up-versus-down when the price moved is 71% to 73%. When the system commits to one answer it reaches the
+accuracy it promises (65% by default, 80% on the calm recorded window). The numbers come from
+`scripts/check_accuracy.py`; the README has the same table for all six coins. If asked why Solana or Dogecoin
+show 78% to 80%: the price sits still in about four of five seconds there, so doing nothing scores the same;
+the page prints that baseline next to the number.
 
 **Who did what?** Answer as a team: Aditya (forecaster, app, story), Sarvesh (data
 collection, real-data pipeline), Rushank (monitors, conformal layer, evaluation).

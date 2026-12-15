@@ -37,3 +37,16 @@ def test_environment_variable_turns_the_check_off(monkeypatch):
     calls = []
     notice = _done(UpdateNotice(fetch=lambda: calls.append(1) or "99.0.0"))
     assert notice.available is None and not calls
+
+
+def test_the_update_command_is_right_for_each_shell():
+    from suretick.updates import update_command
+
+    assert update_command("/usr/bin/python3", windows=False) == "/usr/bin/python3 -m pip install -U suretick"
+    assert update_command("/Users/a b/py", windows=False) == "'/Users/a b/py' -m pip install -U suretick"
+    assert update_command(r"C:\Python312\python.exe", windows=True) == (
+        r"C:\Python312\python.exe -m pip install -U suretick"
+    )
+    assert update_command(r"C:\Users\A B\python.exe", windows=True) == (
+        r'& "C:\Users\A B\python.exe" -m pip install -U suretick'
+    )

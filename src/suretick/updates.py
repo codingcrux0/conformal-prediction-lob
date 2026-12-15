@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
+import sys
 import threading
 import urllib.request
 
@@ -26,6 +28,20 @@ def parse_version(text: str) -> tuple[int, ...] | None:
 def newer(latest: str, current: str = __version__) -> bool:
     a, b = parse_version(latest), parse_version(current)
     return a is not None and b is not None and a > b
+
+
+def update_command(python: str | None = None, windows: bool | None = None) -> str:
+    """The line that upgrades this install, written for the shell the person is using. The Python that runs
+    the app is asked to upgrade the package, so it is right whatever is on PATH. PowerShell needs ``&`` in
+    front of a quoted program and Command Prompt rejects it, so a path without spaces (the usual one) is
+    left bare."""
+    python = python or sys.executable
+    windows = os.name == "nt" if windows is None else windows
+    if windows:
+        program = f'& "{python}"' if " " in python else python
+    else:
+        program = shlex.quote(python)
+    return f"{program} -m pip install -U suretick"
 
 
 def fetch_latest(timeout: float = 3.0) -> str | None:

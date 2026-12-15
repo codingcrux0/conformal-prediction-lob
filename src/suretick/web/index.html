@@ -292,7 +292,7 @@
       <div class="home-install glass-surface" id="homeInstall">
         <div>
           <b>Run it on your own computer</b>
-          <span>Live mode and your own data need the app running locally.</span>
+          <span id="installFor">Live mode and your own data need the app running locally. Commands for macOS and Linux (Terminal).</span>
         </div>
         <code id="installCmd">python3 -m venv suretick-env
 suretick-env/bin/pip install -U suretick
@@ -325,16 +325,16 @@ suretick-env/bin/suretick serve</code>
         <div class="install-box glass-surface">
           <h2>Run it yourself</h2>
           <p>You need Python 3.9 or newer (check with <code>python3 --version</code>, or <code>py -3 --version</code> on Windows). This opens the same app on your own computer, where you can also run any random seed, watch a live market and analyse your own data. The three lines make a private environment, install SureTick into it and open the app. They call the environment's own programs by path, so there is nothing to activate.</p>
-          <h3 class="install-os">macOS and Linux (Terminal)</h3>
+          <h3 class="install-os">macOS and Linux: Terminal commands</h3>
           <pre><code>python3 -m venv suretick-env
 suretick-env/bin/pip install -U suretick
 suretick-env/bin/suretick serve</code></pre>
-          <h3 class="install-os">Windows (PowerShell or Command Prompt)</h3>
+          <h3 class="install-os">Windows: PowerShell commands</h3>
           <pre><code>cd $HOME
 py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick
 suretick-env\Scripts\suretick serve</code></pre>
-          <p>Next time, run only the last line from the same folder (on Windows, <code>cd $HOME</code> first). To update, run the middle line and then the last; the <code>-U</code> matters, because without it pip keeps an older copy. If your system says <code>No matching distribution found</code>, your Python is older than 3.9: install the newest from python.org. On Windows, open PowerShell from the Start menu, not &ldquo;Run as administrator&rdquo; (an administrator window starts in <code>C:\Windows\System32</code>, where Windows refuses to create folders); <code>cd $HOME</code> moves you to your own folder. On a Mac, <code>brew install libomp</code> is optional: without it live mode still forecasts, but cannot retrain itself while running.</p>
+          <p>Next time, run only the last line from the same folder (on Windows, <code>cd $HOME</code> first; in Command Prompt, which is not PowerShell, write <code>cd %USERPROFILE%</code> instead). To update, run the middle line and then the last; the <code>-U</code> matters, because without it pip keeps an older copy. If your system says <code>No matching distribution found</code>, your Python is older than 3.9: install the newest from python.org. On Windows, open PowerShell from the Start menu, not &ldquo;Run as administrator&rdquo; (an administrator window starts in <code>C:\Windows\System32</code>, where Windows refuses to create folders); <code>cd $HOME</code> moves you to your own folder. On a Mac, <code>brew install libomp</code> is optional: without it live mode still forecasts, but cannot retrain itself while running.</p>
           <p>The app opens at <code>http://127.0.0.1:8000</code>. Live mode connects to the internet to read Binance's public order book, and the app asks PyPI once whether a newer version exists (nothing about you is sent).</p>
         </div>
       </section>
@@ -374,11 +374,12 @@ suretick-env\Scripts\suretick serve</code></pre>
         <p class="intro">The whole system on a real market, right now. It reads Binance's public order book every 100 ms, forecasts the next second, and checks itself one second later. No account or key is used.</p>
       </header>
       <div id="liveOffline" class="offline glass-surface" hidden>
-        <p>Live mode needs the app running on your computer, because it connects to the exchange from there:</p>
+        <p>Live mode needs the app running on your computer, because it connects to the exchange from there.</p>
+        <p><b>macOS and Linux</b> (Terminal commands):</p>
         <pre><code>python3 -m venv suretick-env
 suretick-env/bin/pip install -U suretick
 suretick-env/bin/suretick live</code></pre>
-        <p>On Windows (PowerShell or Command Prompt):</p>
+        <p><b>Windows</b> (PowerShell commands):</p>
         <pre><code>cd $HOME
 py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick
@@ -397,6 +398,11 @@ suretick-env\Scripts\suretick live</code></pre>
           </div>
       </form>
       <div id="livePanel" class="dash" hidden>
+        <div id="liveWarn" class="warn" role="status" aria-live="polite" hidden>
+          <span class="warn-icon" aria-hidden="true"></span>
+          <div class="warn-body"><b id="liveWarnTitle"></b><p id="liveWarnText"></p></div>
+          <small id="liveWarnWhen"></small>
+        </div>
         <section class="dash-pane" id="dp-market" role="tabpanel" aria-labelledby="dt-market">
           <div class="market-grid">
             <aside class="now" id="liveNow" aria-label="Forecast for the next second">
@@ -496,11 +502,12 @@ suretick-env\Scripts\suretick live</code></pre>
         <p class="intro">Analyse your own order book. Upload a CSV and every approach is replayed on it, with the same scoreboard and charts. Nothing leaves your computer.</p>
       </header>
       <div id="dataOffline" class="offline glass-surface" hidden>
-        <p>Uploading needs the app running on your computer:</p>
+        <p>Uploading needs the app running on your computer.</p>
+        <p><b>macOS and Linux</b> (Terminal commands):</p>
         <pre><code>python3 -m venv suretick-env
 suretick-env/bin/pip install -U suretick
 suretick-env/bin/suretick serve</code></pre>
-        <p>On Windows (PowerShell or Command Prompt):</p>
+        <p><b>Windows</b> (PowerShell commands):</p>
         <pre><code>cd $HOME
 py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick

@@ -563,7 +563,31 @@ const LOOK_AT = {
 };
 
 const LOAD_FAIL = "Could not load this page's data. Check your connection and try again.";
+const LOADING = "Loading the charts…";
 function loadFailed(on) { const m = $("loadMsg"); m.textContent = on ? LOAD_FAIL : ""; m.hidden = !on; }
+
+// Each recorded or simulated result is a small JSON file. It is fetched once and kept, and once the page is up
+// the others are fetched in the background, so changing tabs does not wait for the network again.
+const dataCache = new Map();
+function getData(url) {
+  if (!dataCache.has(url)) {
+    const p = fetch(url, { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+    p.catch(() => dataCache.delete(url));  // a failure is not remembered: the next try asks again
+    dataCache.set(url, p);
+  }
+  return dataCache.get(url);
+}
+// "Loading the charts" appears only if the answer takes more than a moment, and goes when it arrives.
+async function loadData(url, req) {
+  const m = $("loadMsg");
+  const slow = setTimeout(() => { if (req === state.reqId) { m.textContent = LOADING; m.hidden = false; } }, 250);
+  try { return await getData(url); }
+  finally { clearTimeout(slow); if (m.textContent === LOADING) { m.textContent = ""; m.hidden = true; } }
+}
+function prefetchData() {
+  for (const s of state.index) getData(`data/${s.scenario}_seed0.json`).catch(() => {});
+  for (const r of state.realIndex) getData(`data/real_${r.id}.json`).catch(() => {});
+}
 
 async function showView(view, arg) {
   state.view = view;
@@ -605,7 +629,7 @@ async function loadScenario(name) {
   const req = ++state.reqId;  // if another tab is clicked before this answer arrives, the older answer is dropped
   loadFailed(false);
   try {
-    const d = await (await fetch(`data/${name}_seed0.json`, { cache: "no-cache" })).json();
+    const d = await loadData(`data/${name}_seed0.json`, req);
     if (req !== state.reqId) return;
     state.data = d;
   } catch {
@@ -627,7 +651,7 @@ async function showReal(id) {
   const req = ++state.reqId;
   loadFailed(false);
   try {
-    const d = await (await fetch(`data/real_${w.id}.json`, { cache: "no-cache" })).json();
+    const d = await loadData(`data/real_${w.id}.json`, req);
     if (req !== state.reqId) return;
     state.data = d;
   } catch {
@@ -671,9 +695,10 @@ function buildTabs() {
 
 // ---------------------------------------------------------------- server features
 
-async function pollJob(msg, okText) {
-  for (let i = 0; i < 600; i++) {  // 15 minutes at most
-    await sleep(1500);
+async function pollJob(msg, okText, working) {
+  const t0 = Date.now();
+  for (let i = 0; i < 900; i++) {  // 15 minutes at most
+    await sleep(1000);
     const job = await (await fetch("api/job")).json();
     if (job.state === "done") {
       msg.textContent = okText;
@@ -681,6 +706,7 @@ async function pollJob(msg, okText) {
     }
     if (job.state === "error") { msg.textContent = "It failed: " + job.error; return null; }
     if (job.state !== "running") { msg.textContent = "The app stopped working on it. Try again."; return null; }
+    if (working) msg.textContent = `${working} ${Math.round((Date.now() - t0) / 1000)} s so far.`;
   }
   msg.textContent = "This is taking too long. Check the app's window, then try again.";
   return null;
@@ -696,12 +722,12 @@ function setupRun() {
     const seed = Number($("seed").value), btn = $("runBtn"), msg = $("runMsg");
     if (!Number.isInteger(seed) || seed < 0 || seed > 10000) { msg.textContent = "Use a whole number from 0 to 10000."; return; }
     btn.disabled = true;
-    msg.textContent = "Running. This takes about a minute.";
+    msg.textContent = "Running. It usually takes 15 to 30 seconds, longer on a slow computer.";
     try {
       const start = await fetch(`api/run?scenario=${encodeURIComponent(state.scenario)}&seed=${seed}`, { method: "POST" });
       if (start.status === 409) { msg.textContent = "Another run is in progress; try again in a moment."; return; }  // its result is not this seed's
       if (!start.ok) { msg.textContent = "Could not start the run."; return; }
-      const result = await pollJob(msg, `Showing seed ${seed}.`);
+      const result = await pollJob(msg, `Showing seed ${seed}.`, "Running. It usually takes 15 to 30 seconds:");
       if (result && state.view === "sim") { state.data = result; render(); }
     } catch { msg.textContent = LOST; }
     finally { btn.disabled = false; }
@@ -727,7 +753,7 @@ function setupUpload() {
         return;
       }
       msg.textContent = "Analysing. This takes about a minute for 25,000 rows, and a few minutes at most.";
-      const result = await pollJob(msg, "Done. Scroll down for the results.");
+      const result = await pollJob(msg, "Done. Scroll down for the results.", "Analysing (a big file can take a few minutes):");
       if (result) {
         result.title = file.name;
         state.uploaded = result;
@@ -813,7 +839,23 @@ function startPolling() {
   tick();
   state.live.timer = setInterval(tick, 1000);
 }
-function stopPolling() { clearInterval(state.live.timer); state.live.timer = null; state.live.gen++; }
+const BASE_TITLE = document.title;
+function stopPolling() {
+  clearInterval(state.live.timer); state.live.timer = null; state.live.gen++;
+  $("liveWarn").hidden = true; document.title = BASE_TITLE;  // a notice about a run that is not showing would mislead
+}
+
+// A change in the market, in words: an input alarm is a heads-up, an error alarm a warning, and when SureTick
+// has adapted the notice turns green. A tab that is not in view gets a mark in its title.
+function renderWarning(w) {
+  const box = $("liveWarn");
+  box.hidden = !w;
+  if (w) {
+    box.dataset.level = w.level;
+    setText($("liveWarnTitle"), w.title); setText($("liveWarnText"), w.text); setText($("liveWarnWhen"), `${w.utc} UTC`);
+  }
+  document.title = (w && w.level !== "ok" ? "⚠ " : "") + BASE_TITLE;
+}
 // A background tab's timer runs about once a minute: when the page comes back, fetch what was missed at once.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.live.timer) startPolling();
@@ -828,11 +870,20 @@ function setCall(kind, head, detail) {
 }
 
 // The four numbers at the foot of the forecast card: built once, then only the text changes.
+// What a forecaster that never thinks scores: always guess the most common outcome. On a coin whose price sits
+// still most seconds that is "flat" and already scores high, so the top guess has to be read against it.
+function baseline(s) {
+  const rows = s.confusion || [], per = rows.map((r) => r.reduce((a, b) => a + b, 0)), total = per.reduce((a, b) => a + b, 0);
+  if (total < 100) return null;
+  const k = per.indexOf(Math.max(...per));
+  return `always “${["down", "flat", "up"][k]}” scores ${Math.round((per[k] / total) * 100)}%`;
+}
+
 function renderStrip(s) {
   const items = $("liveStrip").querySelectorAll(".strip-item");
   const vals = [
     [pct(s.coverage), "Promise: 90%"],
-    [pct(s.accuracy), "of the top guesses"],
+    [pct(s.accuracy), baseline(s) ? baseline(s).replace("always", "Always") : "of the top guesses"],
     [pct(s.commit_accuracy), `“Not sure” ${pct(s.abstention)} of the time`],
     [(s.matured || 0).toLocaleString(), "forecasts"],
   ];
@@ -910,10 +961,11 @@ function renderLive(s) {
     setCall("wait", "Warming up", "Reading the first seconds of the order book.");
   }
   renderStrip(s);
+  renderWarning(s.warning);
 
   const tiles = [
     ["Coverage since start", pct(s.coverage), "The promise is 90%"],
-    ["Accuracy of the top guess", pct(s.accuracy), `${(s.matured || 0).toLocaleString()} forecasts checked`],
+    ["Accuracy of the top guess", pct(s.accuracy), `${(s.matured || 0).toLocaleString()} forecasts checked${baseline(s) ? ` · ${baseline(s)}` : ""}`],
     ["Accuracy when it commits", pct(s.commit_accuracy), `Says “not sure” ${pct(s.abstention)} of the time`],
     ["Market-maker value", s.value_per_step == null ? "n/a" : signed(s.value_per_step, 3), "Ticks per step (a toy score)"],
     ["Model in use", s.model || "None yet", `${(s.models || []).length} stored${s.training ? " · training a new one" : ""}`],
@@ -1310,6 +1362,7 @@ async function main() {
     ? "cd $HOME\npy -3 -m venv suretick-env\nsuretick-env\\Scripts\\pip install -U suretick\nsuretick-env\\Scripts\\suretick serve"
     : "python3 -m venv suretick-env\nsuretick-env/bin/pip install -U suretick\nsuretick-env/bin/suretick serve";
   $("installCmd").textContent = install;
+  $("installFor").textContent = `Live mode and your own data need the app running locally. ${windows ? "Commands for Windows (PowerShell)." : "Commands for macOS and Linux (Terminal)."} Other system: see the How it works page.`;
   $("copyInstall").addEventListener("click", async (e) => {
     const b = e.currentTarget;
     try { await navigator.clipboard.writeText(install); b.textContent = "Copied"; }
@@ -1357,5 +1410,6 @@ async function main() {
   }).observe(document.querySelector("main"));
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
   await route();
+  setTimeout(prefetchData, 400);  // the other tabs' data, while the person reads this one
 }
 if (!STALE) main();

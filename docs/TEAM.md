@@ -5,7 +5,7 @@ checking, understanding, and presenting**. Every task below is small, has exact 
 and a "done when" line. Tick the box in this file in your pull request when you finish.
 
 Everyone first (30 minutes):
-- [ ] Set up: `python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,research]"`
+- [ ] Set up. macOS and Linux (Terminal): `python3 -m venv .venv && source .venv/bin/activate && pip install -e ".[dev,research]"`. Windows (PowerShell): `py -3 -m venv .venv; .venv\Scripts\Activate.ps1; pip install -e ".[dev,research]"`
 - [ ] Run `pytest` (all green), `suretick serve` (the app opens in your browser; try all four views) and `python scripts/run_mvp.py` (prints a demo, saves a figure).
 - [ ] Read [`LEARN.md`](LEARN.md) sections 1 to 3 and the part about your own modules.
 

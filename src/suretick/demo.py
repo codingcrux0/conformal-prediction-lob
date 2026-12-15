@@ -9,7 +9,9 @@ them) and can rebuild any seed, or analyse an uploaded order book, on request.
 from __future__ import annotations
 
 import json
+import os
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -68,6 +70,28 @@ SCENARIOS = {
 }
 STRIDE_SECONDS = 5  # one chart point every 5 s
 ROLL_SECONDS = 60  # rolling window: 1 minute
+
+
+def _run_one(args: tuple):
+    from .stream import POLICIES, run_stream
+
+    X, y, name, cfg, train, cal, start, seed = args
+    return run_stream(X, y, POLICIES[name], cfg, train, cal, start, seed=seed)
+
+
+def run_policies(P: Prepared, names: tuple[str, ...], cfg, seed: int, workers: int | None = None) -> dict:
+    """Replay each policy on the prepared stream. They do not depend on each other, so on a computer with
+    spare cores they run side by side (about twice as fast); the answers are the same either way."""
+    jobs = [(P.X, P.y, n, cfg, P.train, P.cal, P.start, seed) for n in names]
+    if workers is None:
+        workers = min(len(names), 4 if (os.cpu_count() or 1) >= 4 else 1)
+    if workers > 1 and len(names) > 1:
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as pool:
+                return dict(zip(names, pool.map(_run_one, jobs)))
+        except (OSError, BrokenProcessPool):  # cannot start processes here (or one died): do it one by one
+            pass
+    return {n: _run_one(j) for n, j in zip(names, jobs)}
 
 
 def _minutes(idx: np.ndarray, start: int, step_seconds: float) -> list[float]:
@@ -166,13 +190,10 @@ def payload_from_prepared(
     Shared by the simulations, the real-market replays and user-uploaded data, so all
     three are drawn by the same charts. ``P.shifts`` labels may be display text."""
     from .metrics import quote_value_steps, rolling, summarize
-    from .stream import POLICIES, StreamConfig, run_stream
+    from .stream import StreamConfig
 
     cfg = StreamConfig()
-    results = {
-        name: run_stream(P.X, P.y, POLICIES[name], cfg, P.train, P.cal, P.start, seed=seed)
-        for name in policies
-    }
+    results = run_policies(P, policies, cfg, seed)
     start, end = P.start, next(iter(results.values())).end
     idx = np.arange(start, end)
     stride = max(1, round(STRIDE_SECONDS / P.step_seconds))

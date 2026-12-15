@@ -235,8 +235,11 @@ remapped stretches shaded.
 
 ## 5. Run it yourself
 
+These are macOS and Linux Terminal commands. On Windows PowerShell, make and enter the environment with
+`py -3 -m venv .venv` and `.venv\Scripts\Activate.ps1`; the rest is the same.
+
 ```bash
-python -m venv .venv && source .venv/bin/activate      # once
+python3 -m venv .venv && source .venv/bin/activate     # once
 pip install -e ".[dev,research]"                  # once
 pytest                                                   # all tests, ~75 s
 python scripts/run_mvp.py                                # 1-minute demo + figure

@@ -25,7 +25,6 @@ import json
 import mimetypes
 import os
 import signal
-import sys
 import threading
 import webbrowser
 from concurrent.futures import Future, ProcessPoolExecutor
@@ -36,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import __version__
 from .demo import SCENARIOS, WEB_DIR, build_payload
-from .updates import UpdateNotice
+from .updates import UpdateNotice, update_command
 
 MAX_UPLOAD = 150 * 2**20
 
@@ -252,7 +251,7 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
                         "version": __version__,
                         "update": notice.available if notice else None,
                         # right on any system: the Python that runs this app, asked to upgrade the package
-                        "update_command": f'"{sys.executable}" -m pip install -U suretick',
+                        "update_command": update_command(),
                         "scenarios": list(SCENARIOS),
                         "symbols": list(SYMBOLS),
                         "shipped_models": shipped,

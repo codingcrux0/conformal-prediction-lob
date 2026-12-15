@@ -66,6 +66,37 @@ STEP_SECONDS = 0.1
 SYMBOLS = ("btcusdt", "ethusdt", "solusdt", "bnbusdt", "xrpusdt", "dogeusdt")
 CLASS_NAMES = ("down", "flat", "up")
 WARM_RETRY_STEPS = round(60 / STEP_SECONDS)  # wait a minute before training the first model again
+WARN_SECONDS = 120.0  # how long a market-change notice stays up after the event that set it off
+# event type -> (level, headline, what it means for the person watching)
+WARNINGS = {
+    "alarm_perf": (
+        "alert",
+        "Warning: the model is getting worse, so the market has probably changed",
+        "Its recent mistakes are above the alarm level. SureTick is retraining on the latest minutes. "
+        "Treat the forecasts with extra care until it recovers.",
+    ),
+    "alarm_feature": (
+        "watch",
+        "Heads up: the order book looks different from what the model was trained on",
+        "The live book no longer looks like the training data. No drop in the model's accuracy has been "
+        "detected, and the calibration data was reweighted so the 90% promise still holds.",
+    ),
+    "refit_new": (
+        "ok",
+        "Adapted: a new model is in use",
+        "SureTick retrained after the change and adopted the better model.",
+    ),
+    "switch": (
+        "ok",
+        "Adapted: switched back to a stored model",
+        "The market looks like one it has seen before, so the matching model is back in use.",
+    ),
+    "refit_old": (
+        "ok",
+        "Checked: the current model is still the best",
+        "SureTick retrained, but the model it already had did better, so it kept it.",
+    ),
+}
 
 
 # ------------------------------------------------------------------ models on disk
@@ -747,6 +778,20 @@ class LiveEngine:
             ),
         }
 
+    def _warning(self) -> dict | None:
+        """The newest market-change event while it is fresh: an alarm, or the recovery that followed it.
+        An error alarm stays up as long as the retraining it set off is still running."""
+        now = self.t * STEP_SECONDS
+        for e in reversed(self.events):
+            if e["type"] not in WARNINGS:
+                continue
+            age = now - e["s"]
+            if age > WARN_SECONDS and not (e["type"] == "alarm_perf" and self.job is not None):
+                return None
+            level, title, text = WARNINGS[e["type"]]
+            return {"level": level, "title": title, "text": text, "utc": e["utc"], "age_s": round(age)}
+        return None
+
     def _calls(self) -> dict:
         """Directional calls: up or down, made only when the model is very sure (see ``call_target``)."""
         hours = self.n * STEP_SECONDS / 3600
@@ -799,6 +844,7 @@ class LiveEngine:
             "latency_ms": self._latency(),
             "book": self._book_levels(),
             "monitors": self._monitors(),
+            "warning": self._warning(),
             "series_count": self.series_count,
             "series": list(self.series)[len(self.series) - new :] if new else [],
         }

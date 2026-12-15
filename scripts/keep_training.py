@@ -40,7 +40,9 @@ def one_pass(a: argparse.Namespace) -> None:
     cfg = StreamConfig()
     end = pd.Timestamp.now(tz="UTC").floor("s") - pd.Timedelta(seconds=30)
     for symbol in a.symbols:
-        book = load_book(a.root, symbol, end - pd.Timedelta(hours=a.lookback_h), end, levels=LEVELS)
+        book = load_book(
+            a.root, symbol, end - pd.Timedelta(hours=a.lookback_h), end, levels=LEVELS, max_gap_s=a.max_gap_s
+        )
         warm, hold_n = 200, a.gate_min * STEPS_PER_MIN
         need = (a.train_min + 5 + a.gate_min) * STEPS_PER_MIN + warm + cfg.embargo + cfg.h
         floor = (30 + 5 + a.gate_min) * STEPS_PER_MIN + warm + cfg.embargo + cfg.h
@@ -78,6 +80,12 @@ def main() -> None:
     ap.add_argument("--lookback-h", type=int, default=36)
     ap.add_argument(
         "--margin", type=float, default=0.002, help="points the candidate must win by (0.002 = 0.2)"
+    )
+    ap.add_argument(
+        "--max-gap-s",
+        type=float,
+        default=5.0,
+        help="a silence longer than this splits the recording (quiet coins keep a still book for 2-4 s)",
     )
     ap.add_argument("--out", type=Path, default=MODEL_DIR)
     ap.add_argument("--once", action="store_true", help="one pass, then stop")

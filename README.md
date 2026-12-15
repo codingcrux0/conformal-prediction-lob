@@ -26,7 +26,7 @@ You need Python 3.9 or newer (check with `python3 --version`; on Windows, `py -3
 below make a private environment, install SureTick into it and open the app. They call the environment's
 own programs by path, so there is nothing to "activate" and nothing to forget.
 
-**macOS and Linux** (Terminal):
+**macOS and Linux: Terminal commands**
 
 ```bash
 python3 -m venv suretick-env
@@ -34,9 +34,9 @@ suretick-env/bin/pip install -U suretick
 suretick-env/bin/suretick serve
 ```
 
-**Windows** (PowerShell or Command Prompt):
+**Windows: PowerShell commands**
 
-```bat
+```powershell
 cd $HOME
 py -3 -m venv suretick-env
 suretick-env\Scripts\pip install -U suretick
@@ -45,7 +45,7 @@ suretick-env\Scripts\suretick serve
 
 On Windows, open PowerShell from the Start menu, not "Run as administrator": an administrator window starts in
 `C:\Windows\System32`, where Windows refuses to create folders (`Access is denied`). The first line, `cd $HOME`,
-moves you to your own folder either way (in Command Prompt use `cd %USERPROFILE%`).
+moves you to your own folder either way. These lines are PowerShell; in Command Prompt (a different program) write `cd %USERPROFILE%` instead of `cd $HOME`.
 
 Your browser opens at `http://127.0.0.1:8000`. Press Ctrl+C in the terminal to stop it.
 
@@ -99,9 +99,13 @@ suretick sample-forecasts f.csv        # an example file of forecasts from some 
 suretick trust f.csv --out d.csv       # act / hold / stand down on those forecasts (docs/TRUST.md)
 ```
 
-Live mode uses the internet to read Binance's public order book. On start the app also asks
+Live mode uses the internet to read Binance's public order book. When the market changes it says so in a banner
+above the dashboard: amber ("the order book looks different from what the model was trained on": the inputs
+moved, nothing has gone wrong yet, the calibration is reweighted), red ("the model is getting worse": its own
+mistakes crossed the alarm level, so it is retraining) and green once it has adapted, with a mark in the tab title
+while a warning is showing. On start the app also asks
 PyPI once, in the background, whether a newer release exists, and shows a notice with the update
-command if so (`pip install -U suretick`). That request sends nothing about you or your data;
+command if so (`python -m pip install -U suretick`, written for your system). That request sends nothing about you or your data;
 set `SURETICK_NO_UPDATE_CHECK=1` to turn it off. The server only accepts connections from your
 own computer.
 
@@ -113,14 +117,19 @@ docker build -t suretick https://github.com/codingcrux0/conformal-prediction-lob
 docker run --rm -p 127.0.0.1:8000:8000 suretick      # then open http://127.0.0.1:8000
 ```
 
+macOS and Linux (Terminal commands):
+
 ```bash
 git clone https://github.com/codingcrux0/conformal-prediction-lob.git
 cd conformal-prediction-lob
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,research]"
-pytest                      # 214 tests
+pytest                      # 219 tests
 python scripts/run_mvp.py   # one-minute command-line demo with a figure
 ```
+
+Windows (PowerShell commands): the same, but make and enter the environment with
+`py -3 -m venv .venv` and `.venv\Scripts\Activate.ps1`.
 </details>
 
 ## The idea in 60 seconds
@@ -262,6 +271,30 @@ three-way question, because none of the changes we tried reaches it on recorded 
 data adds about a point, more trees add nothing (40 trees score the same as 200), and a richer
 feature set (45 features) added 1.5 points in an offline test but would change every benchmark
 number above, so it is not shipped.
+
+### Every coin, measured the same way
+
+The same script (`scripts/check_accuracy.py --days 1 --test-h 1.5`, the model live mode trains, tested on
+stretches it never saw; 15 Dec 2026) for all six markets. Training amounts differ because Bitcoin, Ether and
+Solana have been recorded longer; the shipped models were trained on 70 to 185 minutes each.
+
+| Market | Flat share of seconds (= what always saying "flat" scores) | Top guess, three-way | Up vs down, where the price moved | Top guess, most confident 20% |
+| --- | --- | --- | --- | --- |
+| Bitcoin | 48.2% | 55.7% | 71.6% | 67.2% |
+| Ether | 51.1% | 58.0% | 75.4% | 69.2% |
+| Solana | 77.9% | 78.1% | 77.4% | 87.5% |
+| BNB | 60.3% | 59.7% | 73.9% | 63.9% |
+| XRP | 78.9% | 76.5% | 75.9% | 86.3% |
+| Dogecoin | 81.4% | 80.4% | 76.1% | 86.8% |
+
+How to read it. **Up vs down is the fair comparison across coins:** 72% to 77% on all six, so no coin is behind
+Bitcoin on direction. **The three-way figure is not comparable**, because the share of seconds in which the price
+does not move differs a lot (48% for Bitcoin, 81% for Dogecoin, whose tick is large next to its price). Only for
+Bitcoin and Ether does the top guess clearly beat always saying "flat" (by about 7 points); for the other four it
+ties or trails it, so their value is in the answer sets (a one-minute live check of each coin, about 420 to 520
+forecasts, gave coverage between 88% and 93%: a small sample) and in the confident calls, not in the three-way percentage. The Live page now shows "always flat scores X%" next to
+the top-guess accuracy so nobody mistakes a 78% for skill. These are single test windows of 2 to 3 hours: they move
+by a few points between windows.
 
 ### Directional calls: up or down, only when the model is very sure
 
@@ -413,7 +446,7 @@ src/suretick/ops.py  audit log, alert webhook and Prometheus metrics for live mo
 src/suretick/retrain.py  the rule that decides whether a retrained model replaces the shipped one
 src/suretick/web/    the app (plain HTML, CSS, JavaScript; no build step, no tracking)
 scripts/          benchmark, figures, calibration check, latency, collector, real-data runners, check_install.py (the install test)
-tests/            214 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
+tests/            219 tests (leakage, conformal coverage, monitors, trust layer, live engine, uploads, server safety)
 docs/             LEARN.md (every idea explained from zero), TRUST.md (the trust layer), DEMO.md (finals script), TEAM.md
 ```
 

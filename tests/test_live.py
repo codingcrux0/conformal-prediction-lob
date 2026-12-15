@@ -8,6 +8,7 @@ import pytest
 from suretick.conformal import CommitControl
 from suretick.data.synthetic import generate, make_scenario
 from suretick.live import (
+    WARN_SECONDS,
     LiveEngine,
     SavedModel,
     build_live_model,
@@ -306,3 +307,29 @@ def test_a_failed_save_keeps_the_old_file_and_cleans_up(tmp_path):
         save_live_model({"v": object()}, path)  # cannot be written as JSON, partway through
     assert load_live_model("m", tmp_path) == {"v": 1}  # the old file is intact
     assert [p.name for p in tmp_path.iterdir()] == ["m.json.gz"]
+
+
+def test_a_market_change_warning_appears_then_clears():
+    eng = LiveEngine(tick=0.01, cfg=FAST, background=False, warmup=(1000, 500))
+    assert eng.snapshot()["warning"] is None
+    eng.t = 1000
+    eng._event(eng.t, "alarm_feature", "Input monitor alarm: the order book looks different")
+    w = eng.snapshot()["warning"]
+    assert w["level"] == "watch" and "different" in w["title"] and w["age_s"] == 0
+    eng.t += round(WARN_SECONDS / 0.1) + 10  # two minutes later it is old news
+    assert eng.snapshot()["warning"] is None
+
+
+def test_an_error_alarm_is_a_warning_until_the_retraining_it_set_off_ends():
+    eng = LiveEngine(tick=0.01, cfg=FAST, background=False, warmup=(1000, 500))
+    eng.t = 1000
+    eng._event(eng.t, "alarm_perf", "Error monitor alarm: the model got worse")
+    eng.t += round(WARN_SECONDS / 0.1) + 10
+    assert eng.snapshot()["warning"] is None  # nothing is retraining: it has gone quiet
+    eng.job = (object(), {})  # a retraining is still running
+    w = eng.snapshot()["warning"]
+    assert w["level"] == "alert" and "getting worse" in w["title"]
+    eng.job = None
+    eng._event(eng.t, "refit_new", "Retrained and adopted the new model")  # the recovery replaces the alarm
+    w = eng.snapshot()["warning"]
+    assert w["level"] == "ok" and w["title"].startswith("Adapted")

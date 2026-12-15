@@ -374,3 +374,29 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   recipe now starts with `cd $HOME` (README, How page, Live and Your-data boxes, the home card, tests), with a note
   about administrator windows and two new troubleshooting rows. `brew install libomp` is now optional.
 
+- **0.5.16 (15 Dec): speed, a market-change warning, better coin models, honest per-coin numbers.** Owner's list:
+  slow simulations, slow Real-market graphs, every coin as good as Bitcoin, a warning for market changes, indicators,
+  command labels, text check everywhere. **Simulations:** the four policies ran one after another in one process
+  (42 s for the heaviest scenario, most of it recalibrating the monitors); `demo.run_policies` now runs them in a
+  small process pool with a sequential fallback and identical results (tested): 21 s heaviest, 15 s calm (the page says 15 to 30 s). The
+  Run button counts seconds. **Real market / tabs:** the graphs drew in 30 ms locally but each click cost about
+  0.4 s on GitHub Pages (`cache: "no-cache"` revalidates every file); every JSON is now fetched once, kept, and the
+  rest prefetched after the page is up; a "Loading the charts" line shows only if a load takes over 250 ms.
+  **Warning:** `LiveEngine._warning()` turns the newest alarm or recovery event into a banner (amber input alarm,
+  red error alarm, green adapted; clears 120 s after the event, or when the retrain it set off ends), a mark in the tab
+  title, tests for both. It fires about 40 s after Start on every coin, because the shipped models were trained on
+  an earlier session and the KS test sees today's book as different: the wording says exactly that, not "the
+  market changed". **Coins:** BNB (108 min) and DOGE (180 min) retrained and accepted by the gate (held-out up-vs-down
+  77.7% vs 75.8%, 77.5% vs 72.1%); XRP kept (a 150-min candidate scored 74.7% vs 73.9% on 7,237 moved rows: not
+  significant). `keep_training.py` got `--max-gap-s` (default 5): DOGE's quiet book trips the 2 s gap rule about every
+  15 min, which capped its unbroken stretches under an hour. Same-protocol held-out table for all six coins is in the
+  README: up-vs-down 72-77% on every coin, but three-way accuracy is only above "always flat" for BTC and ETH (the
+  others sit still in 60-81% of seconds), so the Live tiles now print "always flat scores X%" next to the top guess.
+  **Indicators (RSI, MACD, moving averages...) were deliberately not added:** price-only transforms of a series the
+  model already sees through 5 levels of order-book features, they would suggest a trading-signal claim we cannot
+  support, and Optiver judges would read them as noise. **Commands:** every block is labelled "macOS and Linux:
+  Terminal commands" or "Windows: PowerShell commands" (the Windows recipe uses `cd $HOME`, which is PowerShell, so
+  the old "or Command Prompt" label was wrong; Command Prompt needs `cd %USERPROFILE%`); the in-app update command
+  is written per shell (`updates.update_command`, PowerShell needs `&` before a quoted path). **Release history
+  note:** the 0.5.15 `verify` job for macos-latest 3.14 and the CI macOS 3.9 job were cancelled because GitHub never
+  gave them a runner (no steps ran), not because of the package; the other 8 install checks passed.
