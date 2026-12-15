@@ -102,7 +102,7 @@ def test_scripts_and_styles_have_a_fixed_type(local, monkeypatch):
 
 def test_malformed_requests_get_an_answer_and_the_server_stays_up(local):
     port, _ = local
-    assert raw(port, b"GARBAGE\r\n\r\n").startswith(b"HTTP/1.")  # 400
+    assert b"400" in raw(port, b"GARBAGE\r\n\r\n")  # answered (Python 3.9 sends a bare error page)
     assert b" 414 " in raw(port, b"GET /" + b"a" * 70000 + b" HTTP/1.1\r\n\r\n").split(b"\r\n")[0] + b" "
     nul = raw(port, b"GET /%00 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
     assert nul.startswith(b"HTTP/1.0 404")
