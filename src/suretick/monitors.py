@@ -38,10 +38,16 @@ def max_ks(ref_sorted: np.ndarray, cur: np.ndarray) -> tuple[float, int]:
     """
     n, m = len(ref_sorted), len(cur)
     best, arg = 0.0, 0
+    cur_sorted = np.sort(cur, axis=0)
     for j in range(cur.shape[1]):
-        a, b = ref_sorted[:, j], np.sort(cur[:, j])
-        grid = np.concatenate([a, b])
-        d = np.max(np.abs(np.searchsorted(a, grid, "right") / n - np.searchsorted(b, grid, "right") / m))
+        a, b = ref_sorted[:, j], cur_sorted[:, j]
+        # Between two points of ``b`` its CDF is flat and the reference CDF only rises, so the largest gap
+        # sits at a point of ``b``: just before it or at it. That is the same answer as checking every point
+        # of both samples, with about n/m times fewer lookups.
+        d = max(
+            np.max(np.abs(np.searchsorted(a, b, "right") / n - np.searchsorted(b, b, "right") / m)),
+            np.max(np.abs(np.searchsorted(a, b, "left") / n - np.searchsorted(b, b, "left") / m)),
+        )
         if d > best:
             best, arg = float(d), j
     return best, arg

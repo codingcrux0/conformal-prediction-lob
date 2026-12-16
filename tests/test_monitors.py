@@ -114,3 +114,31 @@ def test_fast_threshold_calibration_matches_the_brute_force_one():
     slow = _brute_force_arl0(step, np.zeros(40), scores, rng=np.random.default_rng(5), **kw)
     assert fast[0] == slow[0]
     np.testing.assert_array_equal(fast[1], slow[1])
+
+
+def test_max_ks_matches_the_check_at_every_point_of_both_samples():
+    """The fast form (look only at the points of the small sample) gives the very same statistic."""
+    from suretick.monitors import max_ks
+
+    def every_point(ref_sorted, cur):
+        n, m = len(ref_sorted), len(cur)
+        best, arg = 0.0, 0
+        for j in range(cur.shape[1]):
+            a, b = ref_sorted[:, j], np.sort(cur[:, j])
+            grid = np.concatenate([a, b])
+            d = np.max(np.abs(np.searchsorted(a, grid, "right") / n - np.searchsorted(b, grid, "right") / m))
+            if d > best:
+                best, arg = float(d), j
+        return best, arg
+
+    rng = np.random.default_rng(0)
+    for t in range(300):
+        n, m, f = int(rng.integers(1, 300)), int(rng.integers(1, 300)), int(rng.integers(1, 4))
+        if t % 3 == 0:
+            ref, cur = rng.normal(size=(n, f)), rng.normal(rng.normal(), 1, size=(m, f))
+        elif t % 3 == 1:  # many repeated values
+            ref, cur = rng.integers(0, 6, (n, f)).astype(float), rng.integers(0, 8, (m, f)).astype(float)
+        else:
+            ref, cur = np.round(rng.normal(size=(n, f)), 1), np.round(rng.normal(0.3, 1, (m, f)), 1)
+        ref_sorted = np.sort(ref, axis=0)
+        assert max_ks(ref_sorted, cur) == every_point(ref_sorted, cur)

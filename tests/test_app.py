@@ -38,7 +38,7 @@ def test_app_pages_and_status(server):
     assert status == 200 and info["live"] is True
     assert info["version"] == __version__ and info["update"] is None  # no update check in the test server
     assert info["update_command"].endswith("-m pip install -U suretick")  # works on every system
-    scripts = ("/effects.js", "/contour.js", "/candles.js")
+    scripts = ("/effects.js", "/candles.js")
     for asset in (*scripts, "/fonts/inter-latin.woff2", "/fonts/jetbrains-mono-latin.woff2"):
         assert request(server, "GET", asset)[0] == 200
     assert json.loads(request(server, "GET", "/api/job")[1])["state"] == "idle"

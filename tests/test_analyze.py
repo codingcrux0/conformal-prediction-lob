@@ -144,3 +144,16 @@ def test_a_gzipped_file_is_read_by_path(tmp_path):
     path.write_bytes(gzip.compress(raw))
     assert len(read_book_csv(path)[0]) > MIN_ROWS
     assert len(read_book_csv(str(path))[0]) > MIN_ROWS
+
+
+def test_the_saved_example_result_ships_and_is_complete():
+    import json
+    from pathlib import Path
+
+    import suretick
+
+    path = Path(suretick.__file__).parent / "web" / "data" / "upload_example.json"
+    d = json.loads(path.read_text())
+    assert d["scenario"] == "upload" and d["x"] and d["price"] and d["trust"]
+    assert set(d["policies"]) == {"regime_bank", "shift_aware", "ks_retrain", "static"}
+    assert all(len(p["coverage"]) == len(d["x"]) for p in d["policies"].values())

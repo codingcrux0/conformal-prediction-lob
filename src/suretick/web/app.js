@@ -51,7 +51,7 @@ const $ = (id) => document.getElementById(id);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 const state = {
   reqId: 0, view: "sim", data: null, index: [], realIndex: [], scenario: null, real: null,
-  focus: "regime_bank", mapMetric: "coverage", priceKind: "candles", priceBucket: 5, pxKind: "candles", pxGroup: 3, pxCalls: true, priceCalls: true, charts: [], server: null, uploaded: null,
+  focus: "regime_bank", priceKind: "candles", priceBucket: 5, pxKind: "candles", pxGroup: 3, pxCalls: true, priceCalls: true, charts: [], server: null, uploaded: null,
   live: { timer: null, points: [], count: 0, charts: [], last: null, symbol: null, since: 0, gen: 0, stopped: false, tab: "market", zoom: { y: 1, n: 60, volH: 56, end: null }, view: null },
 };
 
@@ -379,7 +379,6 @@ function renderCharts() {
   state.charts = [];
   for (const [id, spec] of specs) state.charts.push(drawChart($(id), { ...spec, x: d.x, shifts: d.shifts }, state.charts));
   renderPrice();
-  renderTrustMap();
 }
 
 // The market as candles, with what the chosen policy's model forecast at the end of each candle drawn on top.
@@ -462,66 +461,6 @@ function renderTrustLegend(ways) {
   }
 }
 
-// A contour map of one policy's score. Across: time. Up: how long a stretch the score is averaged over
-// (the bottom row is the score itself; higher rows smooth it). Lines join places with the same score, so
-// lines that bunch together mark a fast change, and a line that dips under the promise marks a loss of trust.
-function trustField(values, x, rows) {
-  const n = x.length, dt = (x[n - 1] - x[0]) / (n - 1), maxSpan = (x[n - 1] - x[0]) * 0.25;
-  const spans = Array.from({ length: rows }, (_, k) => (k / (rows - 1)) * maxSpan);
-  const sum = [0], cnt = [0];
-  for (const v of values) { sum.push(sum.at(-1) + (v ?? 0)); cnt.push(cnt.at(-1) + (v == null ? 0 : 1)); }
-  const field = spans.map((span) => {
-    const w = 1 + Math.round(span / dt);
-    return x.map((_, i) => {
-      if (i + 1 < w) return NaN;  // the stretch would reach back before the start
-      const c = cnt[i + 1] - cnt[i + 1 - w];
-      return c ? (sum[i + 1] - sum[i + 1 - w]) / c : NaN;
-    });
-  });
-  return { spans, field };
-}
-
-function renderTrustMap() {
-  const d = state.data, host = $("mapHost");
-  if (!host || !d || !window.SureContour) return;
-  const pol = d.policies[state.focus] || d.policies[ORDER.find((p) => d.policies[p])];
-  const coverage = state.mapMetric === "coverage", values = pol[state.mapMetric];
-  document.querySelectorAll("#mapMetric button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === state.mapMetric)));
-  if (!values || d.x.length < 30) { host.textContent = "This run is too short to draw a map."; return; }
-  const target = d.target_coverage ?? 0.9;
-  const { spans, field } = trustField(values, d.x, 25);
-  const span = (y) => (y < 0.05 ? "no extra averaging" : `the last ${minuteLabel(y).replace(" min", " minutes")}`);
-  const name = coverage ? "Coverage" : "Accuracy";
-  SureContour.draw(host, {
-    x: d.x, y: spans, field, ref: coverage ? target : null, height: 300,
-    tint: coverage ? (z) => (z < target ? [230, 92, 40, Math.min(0.34, 0.05 + (target - z) * 5)] : null) : null,
-    fmt: { x: minuteLabel, y: (v) => (v === 0 ? "none" : minuteLabel(v)), z: pct },
-    xLabel: "Minutes into the run", yLabel: "Averaged over", label: `Contour map of ${name.toLowerCase()} for ${pol.label}`,
-    hint: "Move over the map. Each line joins moments with the same score; point at a line to see what it means.",
-    tip: showTip, hideTip: () => { $("tip").hidden = true; },
-    explain: ({ x, y, z, level, onLine }) => {
-      const v = onLine ? level : z, lines = [];
-      if (coverage) {
-        lines.push(onLine
-          ? `Along this line, the true outcome was inside the model's answer set ${pct(v)} of the time.`
-          : `Here the true outcome was inside the answer set ${pct(v)} of the time.`);
-        const gap = (v - target) * 100;
-        lines.push(Math.abs(gap) < 0.05 ? `That is exactly the ${Math.round(target * 100)}% promise.`
-          : gap < 0 ? `That is ${Math.abs(gap).toFixed(1)} points below the ${Math.round(target * 100)}% promise: the model was more sure of itself than it should have been.`
-            : `That is ${gap.toFixed(1)} points above the ${Math.round(target * 100)}% promise: the answer sets were honest, even cautious.`);
-      } else {
-        lines.push(onLine ? `Along this line, the model's top guess was right ${pct(v)} of the time.` : `Here the model's top guess was right ${pct(v)} of the time.`);
-      }
-      lines.push(`Minute ${x.toFixed(1)}, averaged over ${span(y)}.`);
-      const shift = [...(d.shifts || [])].reverse().find((s) => s.t <= x);
-      if (shift) lines.push(`${SHIFT_NAMES[shift.label] || shift.label} began at minute ${shift.t.toFixed(1)}, ${(x - shift.t).toFixed(1)} minutes earlier.`);
-      const ev = [...(pol.events || [])].reverse().find((e) => e.t <= x && x - e.t <= 5);
-      if (ev) lines.push(`Latest reaction: ${EVENT_NAMES[ev.type].toLowerCase()} at minute ${ev.t.toFixed(1)}.`);
-      return { title: `${name}${onLine ? " line" : " here"}: ${pct(v)}`, lines };
-    },
-  });
-}
-
 function renderTable() {
   const d = state.data, pols = ORDER.filter((p) => d.policies[p]);
   const t = $("data");
@@ -559,7 +498,7 @@ const VIEWS = ["home", "live", "sim", "real", "data", "how"];
 const LOOK_AT = {
   sim: "Dashed vertical lines mark a change we injected: sometimes only the shape of the book, sometimes the price rule itself (the story above says which). Watch how quickly each line reacts, and how far it falls first.",
   real: "Nobody injected these changes. What you see is what Bitcoin's order book did, replayed through every approach. A dashed line marks a burst of volatility, not a known change of rule. Read the scoreboard honestly: on these windows the model that never updates often kept its coverage above 90% (92–93% in three of four), and in the 14:47 burst it earned more under the toy score (24.7 vs 10.1 ticks per step); ours holds 90% everywhere by abstaining more.",
-  data: "This is your file, replayed from the point where the model's training and calibration data end.",
+  data: "The file is replayed from the point where the model's training and calibration data end.",
 };
 
 const LOAD_FAIL = "Could not load this page's data. Check your connection and try again.";
@@ -685,7 +624,6 @@ function buildTabs() {
   document.querySelectorAll("#priceKind button").forEach((b) => b.addEventListener("click", () => { state.priceKind = b.dataset.k; renderLiveCharts(); }));
   document.querySelectorAll("#priceBucket button").forEach((b) => b.addEventListener("click", () => { state.priceBucket = +b.dataset.s; renderLiveCharts(); }));
   $("priceLive").addEventListener("click", () => { state.live.zoom.end = null; redrawSoon(); $("l-price").focus(); });  // the button hides now: keep the keyboard on the chart
-  document.querySelectorAll("#mapMetric button").forEach((b) => b.addEventListener("click", () => { state.mapMetric = b.dataset.m; renderTrustMap(); }));
   document.querySelectorAll("#views button").forEach((b) => b.addEventListener("click", () => {
     const v = b.dataset.v, arg = v === "sim" ? state.scenario : v === "real" ? state.real : v === "live" ? state.live.symbol : "";
     const want = v + (arg ? "/" + arg : "");
@@ -753,6 +691,18 @@ function setupRun() {
   });
 }
 
+// The saved example result: it needs no server, so it also works on the hosted page.
+function setupExample() {
+  $("exampleBtn").addEventListener("click", async () => {
+    const msg = $("exampleMsg");
+    try {
+      state.uploaded = await getData("data/upload_example.json");
+      if (state.view === "data") { state.data = state.uploaded; render(); }
+      msg.textContent = "Showing the example below. Upload your own file to replace it.";
+    } catch { msg.textContent = LOAD_FAIL; }
+  });
+}
+
 function setupUpload() {
   $("upload").hidden = false;
   $("sampleRow").hidden = false;
@@ -771,8 +721,8 @@ function setupUpload() {
         msg.textContent = err.error ? "That file cannot be used: " + err.error + "." : "The upload failed.";
         return;
       }
-      msg.textContent = "Analysing. This takes about a minute for 25,000 rows, and a few minutes at most.";
-      const result = await pollJob(msg, "Done. Scroll down for the results.", "Analysing (a big file can take a few minutes):");
+      msg.textContent = "Analysing. About 20 seconds for 25,000 rows, up to a minute for the largest files.";
+      const result = await pollJob(msg, "Done. Scroll down for the results.", "Analysing (about 20 seconds to a minute):");
       if (result) {
         result.title = file.name;
         state.uploaded = result;
@@ -1388,6 +1338,7 @@ async function main() {
     catch { b.textContent = /mac/i.test(navigator.platform) ? "Press ⌘C" : "Press Ctrl+C"; getSelection().selectAllChildren($("installCmd")); }
     setTimeout(() => { b.textContent = "Copy"; }, 1800);
   });
+  setupExample();
   state.server = await detectServer();
   if (state.server) {
     showVersion(state.server);

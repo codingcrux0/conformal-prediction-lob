@@ -13,7 +13,7 @@ CSV format (one row per snapshot, evenly spaced in time, oldest first):
 
 The first 30% of rows train the model (at most 20,000), the next 10% calibrate it (at
 most 6,000), and every policy is replayed over the rest (at most the first 50,000 rows are used, which
-keeps an analysis to a few minutes). We do not know when your market
+keeps an analysis under a minute). We do not know when your market
 changed, so there are no shift markers; alarms and reactions show what each policy saw.
 """
 
@@ -29,7 +29,7 @@ import pandas as pd
 MIN_ROWS = 12_000
 MAX_ROWS = 500_000
 MAX_BYTES = 150 * 2**20
-MAX_ANALYSED = 50_000  # rows replayed at most (about 4 ms a row, so about 3 minutes)
+MAX_ANALYSED = 50_000  # rows replayed at most (about 0.8 ms a row, so about 40 seconds)
 MAX_REPEATED = 0.2  # more repeated timestamps than this means a coarse clock, not duplicate rows
 MAX_BAD_SHARE = 0.05  # rows with empty, crossed or zero-size levels we will drop before refusing
 TIME_NAMES = ("ts", "time", "timestamp", "datetime", "date")

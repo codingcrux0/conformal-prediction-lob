@@ -165,11 +165,9 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   so the team section, the menu link and the footer credit are gone (README/docs keep them); the
   hackathon name is also off the intro and hero. Scroll: progress bar, header shadow, hero and
   background drift, and blocks that rise in with a short stagger (`setupScroll` in `effects.js`,
-  classes are removed after the animation so hover tilt works; off under reduced motion). Contour
-  map (`contour.js`, marching squares after PrequelUI Animate's MIT "Topographic Lines", without
-  its pointer distortion because a data map must not bend the data): on every result page, time
-  across, averaging span up, coverage or accuracy of the chosen policy; hover a line for what it
-  means (promise gap, nearest shift, latest reaction). A live depth map was not built: the live
+  classes are removed after the animation so hover tilt works; off under reduced motion). The contour
+  map (`contour.js`) was built in 0.3.4 and removed on 16 Dec 2026 at the owner's request; do not bring it back.
+  A live depth map was not built: the live
   engine keeps only 5 book levels per side. **"How it works" stays as four plain cards.** A 3D warp
   carousel was tried in 0.3.4 and the owner rejected it ("the content looks insanely bad"), so it
   was removed in 0.3.5; do not bring it back.
@@ -468,3 +466,10 @@ rigor 15%, clarity 10%, team readiness 10%. Midway report was due 1 Dec.
   error alarm in about 90% of runs after about 28 s. Honest reading: a crash shows the promise holding, not prediction.
 
 * **Easy to get wrong (16 Dec 2026)**: the Live page's "Confident / Not sure" is the commit rule (65% target), while simulations and replays call a set with more or fewer than one answer "not sure". On the simulated market logistic regression (0.674) edged LightGBM (0.659) in `scripts/run_mvp.py`, so never claim LightGBM is best. Regime memory checks every 30 s, not every second.
+* **Contour map removed, upload sped up (16 Dec 2026)**: owner asked for the contour map to go (`contour.js`,
+  its HTML, CSS and tests); do not bring it back. Your data page now has a "See an example result" button
+  that shows a saved analysis of the sample CSV at once (`web/data/upload_example.json`, rebuilt with
+  `python scripts/build_sample_upload.py` whenever the analysis changes; it also works on the hosted page).
+  A real upload of 26,000 rows takes about 18 s (it was 22 s) and 50,000 rows about 40 s: `max_ks` now checks only
+  the points of the small window (proved identical to the full check by a test), the rest is model fitting.
+  Four policies run in parallel processes; it cannot be instant for arbitrary data. 230 tests.

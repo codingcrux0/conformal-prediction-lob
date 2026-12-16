@@ -366,7 +366,8 @@ def make_handler(web_dir: Path, jobs: _Jobs, live: _Live | None = None, notice: 
             if step is not None and not 0 < step <= 3600:
                 return self._json({"error": "step must be between 0 and 3600 seconds"}, 400)
             if not 0 < length <= MAX_UPLOAD:
-                return self._json({"error": f"upload a CSV file of at most {MAX_UPLOAD // 2**20} MB"}, 413)
+                limit = MAX_UPLOAD // 2**20
+                return self._json({"error": f"upload a CSV file (not empty, at most {limit} MB)"}, 413)
             if jobs.busy():  # say so before taking the file into memory
                 self._drain(length)
                 return self._json({"started": False, **jobs.state()}, 409)

@@ -522,10 +522,14 @@ suretick-env\Scripts\suretick serve</code></pre>
         <button type="submit" id="uploadBtn">Analyse</button>
         <span id="uploadMsg" role="status"></span>
       </form>
+      <div class="run example-row">
+        <button type="button" id="exampleBtn" class="secondary">See an example result</button>
+        <span id="exampleMsg" role="status">Shows at once, from a simulated order book. No upload needed.</span>
+      </div>
       <p id="sampleRow" class="intro small" hidden>No file at hand? <a href="api/sample.csv">Download a sample order book</a> (simulated, 26,000 rows) and upload it.</p>
       <details class="format glass-surface">
         <summary>CSV format</summary>
-        <p>One row per snapshot, evenly spaced in time, oldest first. Columns <code>bid_px_1, bid_sz_1, ask_px_1, ask_sz_1</code> for the best level, then <code>_2</code>, <code>_3</code> and so on for deeper levels (one level is enough). An optional <code>ts</code> column (seconds, or epoch milliseconds, microseconds or nanoseconds) or <code>time</code> column (a date-time) tells us the spacing; rows are put in time order. Comma, semicolon or tab separated, and a <code>.csv.gz</code> works too. At least 12,000 rows: the first 30% train the model, the next 10% calibrate it, and the rest is replayed (at most the first 50,000 rows, which takes about two minutes).</p>
+        <p>One row per snapshot, evenly spaced in time, oldest first. Columns <code>bid_px_1, bid_sz_1, ask_px_1, ask_sz_1</code> for the best level, then <code>_2</code>, <code>_3</code> and so on for deeper levels (one level is enough). An optional <code>ts</code> column (seconds, or epoch milliseconds, microseconds or nanoseconds) or <code>time</code> column (a date-time) tells us the spacing; rows are put in time order. Comma, semicolon or tab separated, and a <code>.csv.gz</code> works too. At least 12,000 rows: the first 30% train the model, the next 10% calibrate it, and the rest is replayed (at most the first 50,000 rows). A 25,000-row file takes about 20 seconds and the largest about 40.</p>
       </details>
     </section>
 
@@ -588,15 +592,6 @@ suretick-env\Scripts\suretick serve</code></pre>
             <p>The same model, trained once and never updated, acted on three ways. The lines are the running total of the quote-pull score above, in price ticks. The trust layer watches the model's own mistakes. When the model stops working it stands down; once enough outcomes are in, it tries a small correction of the model's outputs (shaded in blue) and goes back to the model if the market returns to what it knows. In the simulations the layer earns more than acting blindly. On the real recordings, acting on every forecast earned more under this toy score (2 to 6 times in all four windows): the layer is a risk control, not a profit claim.</p></figcaption>
           <div id="trustLegend" class="legend"></div>
         </figure>
-        <figure class="chart glass-surface" id="c-map">
-          <figcaption><h3>Where was the model trustworthy?</h3>
-            <p>A contour map, like the height lines on a hiking map. Across is time. Up is how long a stretch the score is averaged over, so the bottom row is the score itself and higher rows are smoother. Each line joins moments with the same score; lines that bunch together mark a fast change. The orange line is the 90% promise, and orange shading is where the score fell below it. The map shows the policy chosen above. Point at a line to see what it means.</p></figcaption>
-          <div id="mapMetric" class="seg" role="group" aria-label="Choose what to map">
-            <button type="button" data-m="coverage" aria-pressed="true">Coverage</button>
-            <button type="button" data-m="accuracy" aria-pressed="false">Accuracy</button>
-          </div>
-          <div id="mapHost" class="contour"></div>
-        </figure>
         <details class="table-view glass-surface">
           <summary>Show the data as a table</summary>
           <div class="scroll"><table id="data" class="score"></table></div>
@@ -615,7 +610,6 @@ suretick-env\Scripts\suretick serve</code></pre>
   </footer>
 
   <div id="tip" class="tip" hidden></div>
-  <script src="contour.js?v=dev"></script>
   <script src="candles.js?v=dev"></script>
   <script src="app.js?v=dev"></script>
   <script src="effects.js?v=dev"></script>

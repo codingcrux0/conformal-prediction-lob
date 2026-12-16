@@ -29,7 +29,7 @@ def test_the_source_files_carry_matching_placeholders():
 
 def test_every_script_and_stylesheet_is_versioned():
     html = (WEB_DIR / "index.html").read_text()
-    for name in ("style.css", "app.js", "effects.js", "contour.js", "candles.js"):
+    for name in ("style.css", "app.js", "effects.js", "candles.js"):
         assert f"{name}?v=dev" in html
 
 
